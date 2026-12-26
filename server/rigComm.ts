@@ -1468,12 +1468,6 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     if (alreadyUp) socket.emit("rig-status", ctx.lastStatus);
   });
 
-<<<<<<< HEAD
-  socket.on("disconnect-rig", () => {
-    clearTxTimeout(ctx);
-    ctx.noAnswerCount = 0;
-    ctx.noAnswerSince = undefined;
-=======
   socket.on("disconnect-rig", async () => {
     // Closing the link while keyed would leave the radio transmitting with nothing to stop it.
     if (ctx.isConnected && (ctx.pttOwnerSocketId || ctx.lastStatus.ptt || ctx.cwKeyIsDown)) {
@@ -1483,7 +1477,9 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       ctx.pttOwnerSocketId = null;
       await Promise.race([unkeyRig(ctx), new Promise<void>((r) => setTimeout(r, 2000))]);
     }
->>>>>>> origin/claude/project-thread-vumurs
+    clearTxTimeout(ctx);
+    ctx.noAnswerCount = 0;
+    ctx.noAnswerSince = undefined;
     ctx.autoReconnect = false;
     ctx.autoReconnectStartedAt = null;
     resetRigState(ctx);
