@@ -3,22 +3,22 @@
 // the data mode of the same sideband for the over and back afterwards.
 
 import type { ServerContext } from "./context.ts";
+import { toAppMode, usesRearAudio } from "./dataModeAlias.ts";
 
-const REAR_AUDIO_RIGS = new Set(["3088"]);
 const REAR_AUDIO_MODE: Record<string, string> = { USB: "PKTUSB", LSB: "PKTLSB" };
 
 export type ModeSwitch = { from: string; to: string };
 
 /** The switch needed to send computer audio in the current mode, or null. */
 export function rearAudioSwitch(ctx: ServerContext): ModeSwitch | null {
-  const from = ctx.lastStatus.mode;
-  const to = REAR_AUDIO_RIGS.has(ctx.rigctldSettings.rigNumber) ? REAR_AUDIO_MODE[from] : undefined;
+  const from = ctx.rigMode || ctx.lastStatus.mode;
+  const to = usesRearAudio(ctx) ? REAR_AUDIO_MODE[from] : undefined;
   return to ? { from, to } : null;
 }
 
 async function readRigMode(ctx: ServerContext): Promise<string> {
   const [mode, bandwidth] = (await ctx.sendToRig("m", true, true)).split("\n");
-  ctx.lastStatus = { ...ctx.lastStatus, mode, bandwidth };
+  ctx.lastStatus = { ...ctx.lastStatus, mode: toAppMode(ctx, mode), bandwidth };
   ctx.io.emit("rig-status", ctx.lastStatus);
   return mode;
 }

@@ -130,6 +130,7 @@ export interface ServerContext {
     /** CM108 GPIO pin number (2-4, see server/ptt.ts). */
     pttGpio: number;
     pttKey: string;
+    pttKeyVersion?: number;
   };
   audioSettings: {
     inputDevice: string;
@@ -347,6 +348,10 @@ export interface ServerContext {
   voiceRestore: Promise<void> | null;
   /** Mode change made so the browser mic reaches the radio, undone on release. */
   micModeSwitch: { from: string; to: string } | null;
+  /** G90 USB/LSB-over-U-D state (server/dataModeAlias.ts), loaded on first use. */
+  dataModeAlias: { voice: boolean; voiceWidth: string; dataWidth: string } | null;
+  /** Mode the radio last reported, which lastStatus.mode may rename. */
+  rigMode: string;
   /** Serialises set-ptt, so a release can't overtake a press that is still switching mode. */
   pttChain: Promise<void>;
 
@@ -469,7 +474,8 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
       pttType: "rig",
       pttFile: "auto",
       pttGpio: 3,
-      pttKey: "AltLeft",
+      pttKey: "Backquote",
+      pttKeyVersion: 2,
     },
     audioSettings: {
       inputDevice: "",
@@ -614,6 +620,8 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     voiceJob: null,
     voiceRestore: null,
     micModeSwitch: null,
+    dataModeAlias: null,
+    rigMode: "",
     pttChain: Promise.resolve(),
     isAudioEngineReady: false,
     audioEngineError: null,
