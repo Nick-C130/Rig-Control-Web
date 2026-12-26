@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { cn, splitLocalAudioDevices, formatAudioDeviceOption } from "../utils";
+import InputLevelSlider from "../components/InputLevelSlider";
 
 export interface AudioSettingsModalProps {
   isOpen: boolean;
@@ -478,6 +479,7 @@ function AudioSettingsModal({
                       return <option key={d.altName} value={JSON.stringify({ name: d.name, hostAPIName: d.hostAPIName })} disabled={disabled}>{label}</option>;
                     })}
                   </select>
+                  <InputLevelSlider socket={socket} device={audioSettings.inputDevice} disabled={backendLocked} />
                 </div>
 
                 <div className="space-y-2">

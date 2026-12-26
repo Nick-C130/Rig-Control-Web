@@ -19,6 +19,7 @@ import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
 import { registerAutodetectHandlers } from "./server/autodetect.ts";
 import { registerHidrawHandlers } from "./server/hidraw.ts";
+import { registerInputLevelHandlers } from "./server/inputLevel.ts";
 import { registerSolarHandlers, pushSolarData } from "./server/solar.ts";
 import { startSpectrumListener, stopSpectrumListener } from "./server/spectrum.ts";
 import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
@@ -296,6 +297,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerSerialHandlers(socket);
     registerAutodetectHandlers(socket, ctx);
     registerHidrawHandlers(socket);
+    registerInputLevelHandlers(socket, ctx);
     registerSolarHandlers(socket, ctx);
     registerPskHandlers(socket);
     pushSolarData(socket, ctx);
