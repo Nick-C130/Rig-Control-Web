@@ -455,11 +455,20 @@ export default function App() {
     pttRebindError,
   } = usePttHotkey({
     connected: effectivelyConnected,
+    authenticated: authState === "authenticated",
+    capturingCwKey: rebindTarget !== null,
     rigctldSettings,
     setRigctldSettings,
     handleSetPTT,
     cwSettingsRef,
   });
+
+  // Closing Settings ends any key capture, which would otherwise leave the PTT key switched off.
+  useEffect(() => {
+    if (isSettingsOpen) return;
+    setPttRebindActive(false);
+    setRebindTarget(null);
+  }, [isSettingsOpen, setPttRebindActive, setRebindTarget]);
 
   const {
     bridgeEnabled, setBridgeEnabled,

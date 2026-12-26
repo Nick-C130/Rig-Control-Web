@@ -296,6 +296,8 @@ export function useRigControl({
       setOutboundMutedRef.current(false);
       socket?.emit("mic-unmute-request");
     }
+    // Socket.io would hold a key-down and send it on reconnect, keying the radio long after the press.
+    if (state && socket && socket.connected === false) return;
     skipPollsCount.current = 1;
     setStatus(prev => ({ ...(prev || DEFAULT_STATUS), ptt: state }));
     socket?.emit("set-ptt", state);

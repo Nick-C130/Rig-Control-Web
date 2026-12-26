@@ -51,6 +51,27 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     await disconnectFromDummy(page);
   });
 
+  test('works inside a text box without typing anything, and unkeys on focus loss', async ({ page }) => {
+    await page.goto('/');
+    await connectToDummy(page, dummy);
+
+    const ptt = page.getByTestId('controls-ptt-button');
+    await openSettings(page);
+    const field = page.locator('div.space-y-1:has(label:text-is("Host Address")) input');
+    await field.focus();
+    const before = await field.inputValue();
+    await page.keyboard.down('Backquote');
+    await expect(ptt).toHaveClass(/border-red-500/, { timeout: 10_000 });
+    await expect(field).toHaveValue(before);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
+    await page.keyboard.up('Backquote');
+    await expect(field).toHaveValue(before);
+    await page.locator('button:has(svg.lucide-x)').click();
+
+    await disconnectFromDummy(page);
+  });
+
   test('rebinding the PTT hotkey rejects a key already bound to a CW binding', async ({ page }) => {
     await page.goto('/');
     await connectToDummy(page, dummy);
