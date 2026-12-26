@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BANDS, DEFAULT_PRESETS, bandForFreq, bandPlanNote, classHasBand, privilegeWarnings, supportedMode, type LicenceClass } from "./bandPlan";
+import { BANDS, DEFAULT_PRESETS, bandForFreq, powerLimitWatts, classHasBand, privilegeWarnings, supportedMode, type LicenceClass } from "./bandPlan";
 
 const check = (licence: LicenceClass, frequencyHz: number, mode: string, rfPower?: number, radioMaxWatts = 20) =>
   privilegeWarnings({ licence, frequencyHz, mode, bandwidthHz: 2400, rfPower, radioMaxWatts });
@@ -48,20 +48,16 @@ describe("privilegeWarnings", () => {
 });
 
 describe("band plan", () => {
-  it("notes voice outside the voice segments, but not CW or FT8", () => {
-    expect(bandPlanNote(14_030_000, "USB")).toMatch(/CW segment/);
-    expect(bandPlanNote(14_030_000, "CW")).toBeNull();
-    expect(bandPlanNote(14_285_000, "USB")).toBeNull();
-    expect(bandPlanNote(7_090_000, "LSB")).toBeNull();
-    for (const b of BANDS.filter(b => b.ft8)) expect(bandPlanNote(b.ft8!, "PKTUSB")).toBeNull();
-    for (const b of BANDS.filter(b => b.ft4)) expect(bandPlanNote(b.ft4!, "PKTUSB")).toBeNull();
-    expect(bandPlanNote(14_099_500, "CW")).toMatch(/beacon/);
+  it("caps power at the licence limit or the radio maximum, whichever is lower", () => {
+    expect(powerLimitWatts("none", "USB", 20)).toBe(20);
+    expect(powerLimitWatts("foundation", "USB", 20)).toBe(10);
+    expect(powerLimitWatts("standard", "CW", 100)).toBe(30);
+    expect(powerLimitWatts("standard", "PKTUSB", 100)).toBe(100);
   });
 
   it("puts every default band frequency and preset inside its band without a note", () => {
     for (const b of BANDS) {
       expect(bandForFreq(b.defaultFreq)?.id).toBe(b.id);
-      expect(bandPlanNote(b.defaultFreq, b.defaultMode)).toBeNull();
     }
     for (const p of DEFAULT_PRESETS) expect(bandForFreq(p.freq)).not.toBeNull();
     expect(new Set(DEFAULT_PRESETS.map(p => p.id)).size).toBe(DEFAULT_PRESETS.length);

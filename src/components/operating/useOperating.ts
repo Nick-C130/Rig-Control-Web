@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import type { Socket } from "socket.io-client";
 import {
-  DEFAULT_PRESETS, bandPlanNote, privilegeWarnings, supportedMode, type Band, type LicenceClass, type Preset,
+  DEFAULT_PRESETS, powerLimitWatts, privilegeWarnings, supportedMode, type Band, type LicenceClass, type Preset,
 } from "../../utils/bandPlan";
 import { useStoredState } from "../../hooks/useStoredState";
 import { useBandMemory } from "../../hooks/useBandMemory";
@@ -17,6 +17,8 @@ interface Options {
   callsign: string;
   connected: boolean;
   frequency: string;
+  /** When the radio last reported; unchanged until the first report after connecting. */
+  statusStamp?: number;
   mode: string;
   bandwidth: number | string;
   rfPower: number | undefined;
@@ -25,14 +27,13 @@ interface Options {
   park: string;
   setFrequency: (hz: string) => void;
   setMode: (mode: string) => void;
-  setPower: (fraction: number) => void;
 }
 
 /** State behind the tools under the VFO; App provides it through OperatingContext. */
 export function useOperating(o: Options): OperatingContextValue {
   const [licenceSettings, setLicenceSettings] = useStoredState(o.callsign, "licence-settings", DEFAULT_LICENCE);
   const [presets, setPresets] = useStoredState<Preset[]>(o.callsign, "freq-presets", DEFAULT_PRESETS);
-  const recallBand = useBandMemory(o.callsign, o.connected, o.frequency, o.mode);
+  const recallBand = useBandMemory(o.callsign, o.connected, o.frequency, o.mode, o.statusStamp);
   const macros = useTxMacros({ socket: o.socket, callsign: o.callsign, connected: o.connected, mode: o.mode, park: o.park });
 
   const frequencyHz = Number(o.frequency) || 0;
@@ -40,7 +41,7 @@ export function useOperating(o: Options): OperatingContextValue {
   const licence = licenceSettings.licence;
   const radioMaxWatts = licenceSettings.radioMaxWatts || (Number(o.rigNumber) === G90_MODEL ? 20 : 100);
 
-  const { availableModes, setFrequency, setMode, mode, setPower } = o;
+  const { availableModes, setFrequency, setMode, mode } = o;
   // Frequency first: the band being left must not be remembered with the new band's mode.
   const goTo = useCallback((freq: number, wanted: string) => {
     setFrequency(String(freq));
@@ -60,14 +61,12 @@ export function useOperating(o: Options): OperatingContextValue {
     frequencyHz,
     mode,
     bandwidthHz,
-    rfPower: o.rfPower,
     licence,
     setLicence: (next: LicenceClass) => setLicenceSettings(prev => ({ ...prev, licence: next })),
     radioMaxWatts,
     setRadioMaxWatts: (watts: number) => setLicenceSettings(prev => ({ ...prev, radioMaxWatts: watts > 0 ? Math.min(2000, watts) : null })),
-    setPower,
+    powerLimitWatts: powerLimitWatts(licence, o.mode, radioMaxWatts),
     warnings,
-    note: o.connected ? bandPlanNote(frequencyHz, o.mode, bandwidthHz) : null,
     /** Moves the VFO, leaving the mode alone. */
     tune: (hz: number) => setFrequency(String(hz)),
     goTo,
