@@ -130,6 +130,8 @@ export interface ServerContext {
     /** CM108 GPIO pin number (2-4, see server/ptt.ts). */
     pttGpio: number;
     pttKey: string;
+    /** CI-V address override such as "0x88"; empty or unset uses the Hamlib driver's default. */
+    civAddress?: string;
   };
   audioSettings: {
     inputDevice: string;
@@ -249,6 +251,12 @@ export interface ServerContext {
    *  generic reconnect spinner when the radio is already known to be powered off. */
   knownPoweredOff: boolean;
   rigConfig: { host: string; port: number };
+  /** Consecutive polls in which the radio did not answer (see pollRig). */
+  noAnswerCount?: number;
+  noAnswerSince?: number;
+  /** The link dropped while this app had the rig keyed; send `T 0` as soon as it answers again. */
+  unkeyPending?: boolean;
+  txTimeoutTimer?: ReturnType<typeof setTimeout> | null;
   lastStatus: {
     frequency: string;
     mode: string;
@@ -279,6 +287,8 @@ export interface ServerContext {
     levels?: Record<string, number>;
     powerState: 'on' | 'off' | 'unknown';
     powerPending: boolean;
+    radioResponding?: boolean;
+    serialPortPresent?: boolean;
     timestamp?: number;
   };
   visibleMeters: string[];

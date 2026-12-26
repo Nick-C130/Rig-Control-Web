@@ -637,7 +637,7 @@ export function useRigControl({
     };
   }, [socket]);
 
-  const effectivelyConnected = connected && status?.powerState !== 'off';
+  const effectivelyConnected = connected && status?.powerState !== 'off' && status?.radioResponding !== false;
   const uiConnected = connected || rigConnecting?.auto === true || rigConnecting?.knownPoweredOff === true;
   useEffect(() => { uiConnectedRef.current = uiConnected; }, [uiConnected]);
 

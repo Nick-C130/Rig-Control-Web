@@ -15,6 +15,8 @@ export function isDummyRig(rigNumber: string): boolean {
   return rigNumber === "1" || rigNumber === "6";
 }
 
+export const G90_MODEL = "3088";
+
 export interface RigctldArgSettings {
   rigNumber: string;
   serialPort: string;
@@ -24,6 +26,7 @@ export interface RigctldArgSettings {
   pttType?: PttType;
   pttFile?: string;
   pttGpio?: number;
+  civAddress?: string;
 }
 
 export interface RigctldArgSpectrum {
@@ -57,6 +60,12 @@ export function buildRigctldArgs(s: RigctldArgSettings, spectrum?: RigctldArgSpe
     // verification before changing.
     args.push("-p", "NONE");
   }
+
+  if (s.civAddress) args.push("-c", s.civAddress);
+
+  // The G90 is usually wired through a DigiRig, which keys the radio from the serial RTS line.
+  // Hold both control lines low so opening the port never transmits.
+  if (s.rigNumber === G90_MODEL && pttType === "rig") args.push("--set-conf=rts_state=OFF,dtr_state=OFF");
 
   if (spectrum?.enabled) {
     args.push(
@@ -165,6 +174,36 @@ export function stopRigctld(ctx: ServerContext): Promise<void> {
     if (ctx.rigctldStopPromise === stopPromise) ctx.rigctldStopPromise = null;
   });
   return stopPromise;
+}
+
+// A rigctld we started can outlive the app (crash, killed terminal) and then blocks every later
+// start with "already running". Its PID is recorded so that only our own leftover is killed.
+function pidFile(ctx: ServerContext): string | null {
+  return ctx.dataDir ? path.join(ctx.dataDir, "rigctld.pid") : null;
+}
+
+function isRigctldPid(pid: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (process.platform === "linux") {
+      fs.readFile(`/proc/${pid}/comm`, "utf-8", (err, name) => resolve(!err && name.trim() === "rigctld"));
+      return;
+    }
+    const cmd = process.platform === "win32" ? `tasklist /FI "PID eq ${pid}"` : `ps -p ${pid} -o comm=`;
+    exec(cmd, (err, stdout) => resolve(!err && /rigctld(\.exe)?/i.test(stdout)));
+  });
+}
+
+export async function killOrphanRigctld(ctx: ServerContext): Promise<void> {
+  const file = pidFile(ctx);
+  if (!file || !fs.existsSync(file)) return;
+  const pid = Number(fs.readFileSync(file, "utf-8"));
+  if (Number.isInteger(pid) && pid > 0 && await isRigctldPid(pid)) {
+    addLog(ctx, `Stopping leftover rigctld from a previous run (PID ${pid})`);
+    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+    // Give the OS a moment to drop it from the process list before the "already running" check.
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  fs.rmSync(file, { force: true });
 }
 
 export function checkExistingRigctld(): Promise<boolean> {
@@ -312,6 +351,7 @@ async function startRigctldInternal(ctx: ServerContext): Promise<void> {
     addLog(ctx, `Warning: rigctld version ${ctx.rigctldVersion} is less than 4.7.0 and is unsupported.`);
   }
 
+  await killOrphanRigctld(ctx);
   const isAlreadyRunning = await checkExistingRigctld();
   if (isAlreadyRunning) {
     console.warn("rigctld is already running on the system");
@@ -351,6 +391,10 @@ async function startRigctldInternal(ctx: ServerContext): Promise<void> {
   // A fresh rigctld process assumes VFO A again (its Hamlib state starts over).
   ctx.trackedVfo = "VFOA";
   ctx.rigctldProcess = spawn(rigctldPath, args, { detached: false });
+  const file = pidFile(ctx);
+  if (file && ctx.rigctldProcess.pid) {
+    try { fs.writeFileSync(file, String(ctx.rigctldProcess.pid)); } catch (e) { vlog("Could not record rigctld PID:", e); }
+  }
 
   ctx.rigctldStatus = "running";
   emitRigctldStatus(ctx);

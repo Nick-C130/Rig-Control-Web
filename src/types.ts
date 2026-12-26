@@ -90,6 +90,10 @@ export interface RigStatus {
   vdd: number;
   powerState: 'on' | 'off' | 'unknown';
   powerPending: boolean;
+  /** False when rigctld is up but the radio itself has stopped answering. */
+  radioResponding?: boolean;
+  /** False when the configured serial port has disappeared (unplugged). */
+  serialPortPresent?: boolean;
   timestamp: number;
 }
 
@@ -147,6 +151,7 @@ export interface RigctldSettings {
   /** CM108 GPIO pin number (2-4). */
   pttGpio: number;
   pttKey: string;
+  civAddress?: string;
 }
 
 export interface ConsoleLog {

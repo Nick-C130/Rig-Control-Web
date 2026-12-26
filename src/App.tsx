@@ -823,6 +823,10 @@ export default function App() {
         testId: 'swr-trip-banner',
         action: { label: 'Clear', onClick: clearSwrTrip, testId: 'swr-trip-clear' },
       }
+    : connected && status?.radioResponding === false
+      ? status.serialPortPresent === false
+        ? { tone: 'red', text: 'USB serial port missing — plug the DigiRig back in', shortText: 'Serial port missing', testId: 'radio-silent-banner' }
+        : { tone: 'red', text: 'Radio not responding — check it is on and the CAT cable is seated', shortText: 'Radio not responding', testId: 'radio-silent-banner' }
     : status?.powerState === 'off'
       ? { tone: 'red', text: 'Radio powered down — Power on to resume', shortText: 'Radio powered down' }
       : cwSettings.enabled && connected && !['CW', 'CWR', 'CW-R'].includes(status?.mode || '')
