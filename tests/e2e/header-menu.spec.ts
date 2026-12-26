@@ -4,14 +4,15 @@ import { openHeaderMenu } from './header-menu.ts';
 // Issues #132/#137: Compact and Phone share one header hamburger menu, and the
 // settings row is plain "Settings" (the modal holds more than rigctld).
 test.describe('Header menu', () => {
-  test('compact header has only the menu and collapse buttons; menu holds the actions', async ({ page }) => {
+  test('compact header is one fixed small bar with the menu; menu holds the actions', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/');
 
     const header = page.locator('header').first();
-    await expect(header.getByRole('button')).toHaveCount(2); // menu + collapse chevron
     await expect(header.getByTitle('Menu')).toBeVisible();
-    await expect(header.getByTitle('Collapse header')).toBeVisible();
+    await expect(header.getByTitle('Collapse header')).toHaveCount(0);
+    await expect(header.getByTestId('status-bar')).toBeVisible();
+    expect((await header.boundingBox())!.height).toBeLessThan(48);
 
     await openHeaderMenu(page);
     for (const name of ['Connect', 'Settings', 'Edit Layout']) {

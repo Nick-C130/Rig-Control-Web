@@ -28,19 +28,19 @@ const FTDX3000: RigExtraCapabilities = {
 describe('default visibility', () => {
   it('keeps today\'s compact buttons, in today\'s order, when nothing is saved', () => {
     expect(visibleButtons('compact', {}, EMPTY_RIG_EXTRA_CAPABILITIES).map((d) => d.key)).toEqual(
-      ['power', 'ptt', 'tune', 'atten', 'preamp', 'nb', 'anf', 'agc', 'nr'],
+      ['power', 'ptt', 'tune', 'atu', 'atten', 'preamp', 'nb', 'anf', 'agc', 'nr'],
     );
   });
 
   it('keeps today\'s phone buttons, in today\'s order (no PTT, AGC before ANF)', () => {
     expect(visibleButtons('phone', {}, EMPTY_RIG_EXTRA_CAPABILITIES).map((d) => d.key)).toEqual(
-      ['power', 'tune', 'atten', 'preamp', 'nb', 'agc', 'anf', 'nr'],
+      ['power', 'tune', 'atu', 'atten', 'preamp', 'nb', 'agc', 'anf', 'nr'],
     );
   });
 
   it('keeps today\'s four sliders when nothing is saved, even on a rig with extras', () => {
     expect(visibleLevels({}, FTDX3000).map((d) => d.key)).toEqual(['rfpower', 'rflevel', 'dnr', 'nblevel']);
-    expect(visibleButtons('compact', {}, FTDX3000)).toHaveLength(9);
+    expect(visibleButtons('compact', {}, FTDX3000)).toHaveLength(10);
   });
 });
 
@@ -73,7 +73,7 @@ describe('overrides', () => {
 
 describe('dialog lists', () => {
   it('lists builtin buttons always and new ones only when supported', () => {
-    expect(listButtons(EMPTY_RIG_EXTRA_CAPABILITIES)).toHaveLength(9);
+    expect(listButtons(EMPTY_RIG_EXTRA_CAPABILITIES)).toHaveLength(10);
     expect(listButtons(FTDX3000).map((d) => d.key)).toEqual(
       expect.arrayContaining(['vox', 'proc', 'tone', 'tsql', 'rit']),
     );

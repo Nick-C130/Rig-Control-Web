@@ -87,19 +87,39 @@ export default function ControlsPanel({
 
   const tuneBtn = (extraClass = "") => (
     <button
-      onClick={() => { if (isTuning) return; status.tuner ? handleSetFunc("TUNER", false) : handleVfoOp("TUNE"); }}
+      onClick={() => { if (!isTuning) handleVfoOp("TUNE"); }}
+      title="Run an ATU tune (transmits)"
       disabled={!connected || isTuning}
       data-testid="controls-tune-button"
       className={cn(
         isPhone ? btnBasePhone : btnBase, extraClass,
         (!connected || isTuning) && "opacity-50 cursor-not-allowed",
         isTuning ? "bg-red-500/20 border-red-500 text-red-500"
-          : (status.tuner || tuneJustFinished) ? "bg-emerald-500/10 border-emerald-500 text-emerald-500"
+          : tuneJustFinished ? "bg-emerald-500/10 border-emerald-500 text-emerald-500"
           : "bg-app border-line hover:border-emerald-500"
       )}
     >
       <RefreshCw size={isPhone ? 18 : iconSizeLarge} className={cn("transition-transform", isTuning ? "animate-spin" : "")} />
       <span className={cn(labelClass, "uppercase font-bold leading-none")}>Tune</span>
+    </button>
+  );
+
+  // Switches the tuner in or out without transmitting; Tune is the one that keys the radio.
+  const atuBtn = (extraClass = "") => (
+    <button
+      onClick={() => handleSetFunc("TUNER", !status.tuner)}
+      disabled={!connected || isTuning}
+      title={status.tuner ? "Tuner is on. Switch it off" : "Tuner is off. Switch it on (does not transmit)"}
+      aria-pressed={!!status.tuner}
+      data-testid="controls-atu-button"
+      className={cn(
+        isPhone ? btnBasePhone : btnBase, extraClass,
+        (!connected || isTuning) && "opacity-50 cursor-not-allowed",
+        status.tuner ? "bg-emerald-500/10 border-emerald-500 text-emerald-500" : "bg-app border-line hover:border-emerald-500"
+      )}
+    >
+      <Radio size={isPhone ? 18 : iconSizeSmall} />
+      <span className={cn(labelClass, "uppercase font-bold leading-none")}>ATU</span>
     </button>
   );
 
@@ -328,7 +348,7 @@ export default function ControlsPanel({
   };
 
   const builtinButtons: Record<string, () => React.ReactNode> = {
-    power: powerBtn, ptt: pttBtn, tune: tuneBtn, atten: attenBtn, preamp: preampBtn,
+    power: powerBtn, ptt: pttBtn, tune: tuneBtn, atu: atuBtn, atten: attenBtn, preamp: preampBtn,
     nb: nbBtn, anf: anfBtn, agc: agcBtn, nr: nrBtn,
   };
 
