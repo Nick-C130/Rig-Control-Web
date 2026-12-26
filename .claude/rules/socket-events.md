@@ -18,6 +18,7 @@ Per-message deflate compression (`perMessageDeflate: false`) is explicitly disab
 **Client → Server (commands):**
 - Rig control: `connect-rig`, `set-frequency`, `set-mode`, `set-ptt`, `set-func`, `set-level`, `set-split-vfo`, `vfo-op`, `send-raw`, `set-power` (`{ state: boolean }` — radio power on/off via `set_powerstat`)
 - Process control: `start-rigctld`, `stop-rigctld`, `kill-existing-rigctld`, `test-rigctld`
+- Inbound audio: `set-inbound-wanted` (boolean); a client that sends false is skipped, and nothing is encoded while no client wants audio
 - Settings: `save-settings`, `toggle-auto-start`, `get-settings`
 - Video: `control-video`, `update-video-settings`, `get-video-devices`
 - Audio: `control-audio`, `update-audio-settings`, `audio-outbound`, `get-audio-devices`
