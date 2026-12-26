@@ -10,7 +10,6 @@ import { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
 import { vlogRig as vlog, vlogWsjtx, ts } from "./vlog.ts";
 import { startRigctld, G90_MODEL } from "./rigctld.ts";
-import { buildPowerMeterCommand, parsePowerMeterReply } from "./g90PowerMeter.ts";
 import { cwAbortKeying } from "./cw.ts";
 import { listSerialPorts } from "./serial.ts";
 import { evaluateSwrTrip, advanceTuneWindow, openTuneWindow } from "./swrProtection.ts";
@@ -297,7 +296,6 @@ export function parseDumpCapsIntoContext(dump: string, ctx: ServerContext): void
   const lines = dump.split('\n');
   ctx.rigExtraCaps = parseRigExtraCapabilities(lines);
   ctx.rigMaxWatts = parseMaxTxWatts(lines);
-  ctx.rigHasPowerMeter = lines.some(l => l.trim().startsWith("Get level:") && l.includes("RFPOWER_METER("));
 
   const preampLine = lines.find(l => l.trim().startsWith('Preamp:'));
   ctx.rigctldSettings.preampCapabilities = preampLine
@@ -892,23 +890,6 @@ export async function readTxMeters(read: (cmd: string) => Promise<string>, previ
   };
 }
 
-/**
- * TX power for a G90 whose driver cannot report it. One failure ends the attempts: a radio that
- * does not answer makes rigctld time out and drop the connection, which must not repeat.
- */
-export async function readG90Power(ctx: ServerContext): Promise<string | null> {
-  const { rigNumber, civAddress } = ctx.rigctldSettings;
-  if (rigNumber !== G90_MODEL || ctx.rigHasPowerMeter || ctx.g90PowerReadFailed) return null;
-  try {
-    const reply = await sendToRig(ctx, buildPowerMeterCommand(civAddress), true);
-    return String(parsePowerMeterReply(reply));
-  } catch (err) {
-    ctx.g90PowerReadFailed = true;
-    console.warn(`[${ts()}] [RIG] G90 power meter read failed, not retrying:`, err);
-    return null;
-  }
-}
-
 const SMETER_JUMP_DB = 20;
 /** Hamlib's STRENGTH for a G90 raw S reading of 242. */
 const G90_NO_SMETER_DB = 57;
@@ -1001,7 +982,6 @@ async function pollRig(ctx: ServerContext): Promise<void> {
         (cmd) => sendToRig(ctx, cmd, true),
         { alc, powerMeter, swr },
       ));
-      powerMeter = (await readG90Power(ctx)) ?? powerMeter;
     }
 
     const frequency = await sendToRig(ctx, "f", true);
