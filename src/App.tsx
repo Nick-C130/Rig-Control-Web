@@ -29,6 +29,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useUiScale } from "./hooks/useUiScale";
 import { usePotaSpots } from "./hooks/usePotaSpots";
 import { useDxSpots } from "./hooks/useDxSpots";
+import { useLogbook } from "./hooks/useLogbook";
 import { useSolarData } from "./hooks/useSolarData";
 import { useRigctld } from "./hooks/useRigctld";
 import { useCWKeyer } from "./hooks/useCWKeyer";
@@ -481,6 +482,9 @@ export default function App() {
     return items.some(i => i.panelType === 'spots_wwff' || i.panelType === 'spots_combo');
   }, [isPhone, compactLayout.items, phoneLayout.items]);
 
+  // Spot ranges are measured from the location selected in the logbook.
+  const homeGrid = useLogbook(socket).state?.station.myGrid ?? "";
+
   const {
     potaPollRate, setPotaPollRate,
     potaMaxAge, setPotaMaxAge,
@@ -516,6 +520,7 @@ export default function App() {
     renderSotaSpotsTable,
     renderWwffSpotsTable,
   } = usePotaSpots({
+    homeGrid,
     socket,
     connected,
     status,
@@ -546,6 +551,7 @@ export default function App() {
     filteredDxSpots,
     renderDxSpotsTable,
   } = useDxSpots({
+    homeGrid,
     socket,
     connected,
     status,

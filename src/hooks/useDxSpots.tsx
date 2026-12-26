@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Socket } from "socket.io-client";
 import { cn } from "../utils";
 import { POTA_BANDS } from "../constants";
@@ -8,6 +8,8 @@ import { useHuntedSpots } from "./useHuntedSpots";
 import { HuntedCheckbox, HuntedHeaderCell } from "../components/HuntedCheckbox";
 import { bandOfKhz, type HuntedCurrent } from "../utils/huntedSpots";
 import type { DxSpot, RigStatus } from "../types";
+import { formatRange, sortByRange, spotRange } from "../utils/spotRange";
+import { gridToLatLon } from "../utils/propagation";
 
 interface UseDxSpotsOptions {
   socket: Socket | null;
@@ -20,6 +22,8 @@ interface UseDxSpotsOptions {
   setStatus: React.Dispatch<React.SetStateAction<RigStatus>>;
   settingsLoaded: boolean;
   callsign?: string;
+  /** Grid of the selected station location, for the Range column. */
+  homeGrid?: string;
 }
 
 const MAX_DX_SPOTS = 300;
@@ -69,6 +73,7 @@ export function useDxSpots({
   setStatus,
   settingsLoaded,
   callsign = "",
+  homeGrid = "",
 }: UseDxSpotsOptions) {
   const ns = (key: string) =>
     callsign ? `${callsign.toUpperCase()}:${key}` : key;
@@ -85,8 +90,8 @@ export function useDxSpots({
   const [dxCallsignFilter, setDxCallsignFilter] = useState<string[]>([]);
   const [dxKeywordFilter, setDxKeywordFilter] = useState<string[]>([]);
   const [dxBandFilter, setDxBandFilter] = useState<string[]>(() => POTA_BANDS.map(b => b.label));
-  const [dxSortCol, setDxSortCol] = useState<string | null>('spotTime');
-  const [dxSortDir, setDxSortDir] = useState<'asc' | 'desc' | 'api'>('desc');
+  const [dxSortCol, setDxSortCol] = useState<string | null>('range');
+  const [dxSortDir, setDxSortDir] = useState<'asc' | 'desc' | 'api'>('asc');
   const [isCompactDxSpotsCollapsed, setIsCompactDxSpotsCollapsed] = usePersistedCollapsed(ns, "compact-dx-spots-collapsed", null, false, callsign);
   const [isPhoneDxSpotsCollapsed, setIsPhoneDxSpotsCollapsed] = usePersistedCollapsed(ns, "phone-dx-spots-collapsed", null, false, callsign);
 
@@ -209,8 +214,13 @@ export function useDxSpots({
     });
   }, [dxSpots, dxMaxAge, dxBandFilter, dxCallsignFilter, dxKeywordFilter, ageTick]);
 
+  // Cluster lines carry no position, so DX ranges are always from the callsign.
+  const home = useMemo(() => gridToLatLon(homeGrid), [homeGrid]);
+  const dxRangeOf = useCallback((spot: DxSpot) => spotRange(home, { call: spot.dxCall }), [home]);
+
   const sortedDxSpots = useMemo(() => {
     if (!dxSortCol || dxSortDir === 'api') return filteredDxSpots;
+    if (dxSortCol === 'range') return sortByRange(filteredDxSpots, dxRangeOf, s => s.spotTime, dxSortDir);
     return [...filteredDxSpots].sort((a, b) => {
       const aVal = (a as any)[dxSortCol];
       const bVal = (b as any)[dxSortCol];
@@ -219,7 +229,7 @@ export function useDxSpots({
         : String(aVal).localeCompare(String(bVal));
       return dxSortDir === 'asc' ? cmp : -cmp;
     });
-  }, [filteredDxSpots, dxSortCol, dxSortDir]);
+  }, [filteredDxSpots, dxSortCol, dxSortDir, dxRangeOf]);
 
   const matchedDxSpotIds = useMemo(() => {
     const activeHz = Math.round(parseFloat(status.vfo === 'VFOA' ? inputVfoA : inputVfoB) * 1_000_000);
@@ -286,6 +296,7 @@ export function useDxSpots({
             { key: 'frequency', label: 'Frequency', width: '' },
             { key: 'spotter', label: 'Spotter', width: '' },
             { key: 'comment', label: 'Comment', width: 'w-full' },
+            { key: 'range', label: 'Range', width: '' },
             { key: 'spotTime', label: 'Age', width: '' },
           ] as const).map(({ key, label, width }) => (
             <th
@@ -304,19 +315,19 @@ export function useDxSpots({
       <tbody>
         {!dxClusterEnabled ? (
           <tr>
-            <td colSpan={6} className="px-2 py-4 text-center text-faint italic">
+            <td colSpan={7} className="px-2 py-4 text-center text-faint italic">
               DX Cluster disabled — enable it in Spot Settings...
             </td>
           </tr>
         ) : !dxConnected ? (
           <tr>
-            <td colSpan={6} className="px-2 py-4 text-center text-faint italic">
+            <td colSpan={7} className="px-2 py-4 text-center text-faint italic">
               {dxError ? `DX Cluster error: ${dxError}` : 'Connecting to DX Cluster...'}
             </td>
           </tr>
         ) : displayedDxSpots.length === 0 ? (
           <tr>
-            <td colSpan={6} className="px-2 py-4 text-center text-faint italic">
+            <td colSpan={7} className="px-2 py-4 text-center text-faint italic">
               No DX spots in the last {dxMaxAge} min...
             </td>
           </tr>
@@ -325,7 +336,7 @@ export function useDxSpots({
             <React.Fragment key={isPinned ? `pinned-${spot.id}` : spot.id}>
               {!isPinned && index > 0 && displayedDxSpots[index - 1].isPinned && (
                 <tr>
-                  <td colSpan={6} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
+                  <td colSpan={7} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
                     — on frequency —
                   </td>
                 </tr>
@@ -357,6 +368,7 @@ export function useDxSpots({
                 </td>
                 <td className="px-2 py-1 text-ink whitespace-nowrap">{spot.spotter}</td>
                 <td className="px-2 py-1 text-muted">{spot.comment}</td>
+                <td className="px-2 py-1 text-muted whitespace-nowrap">{formatRange(dxRangeOf(spot))}</td>
                 <td className="px-2 py-1 text-muted whitespace-nowrap">{formatDxSpotAge(spot.spotTime)}</td>
               </tr>
             </React.Fragment>

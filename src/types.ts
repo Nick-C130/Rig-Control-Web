@@ -1,4 +1,8 @@
 export interface PotaSpot {
+  latitude?: number;
+  longitude?: number;
+  grid4?: string;
+  grid6?: string;
   spotId: number;
   spotTime: string;
   activator: string;
