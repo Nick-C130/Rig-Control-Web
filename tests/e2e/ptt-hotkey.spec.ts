@@ -62,6 +62,8 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     const before = await field.inputValue();
     await page.keyboard.down('Backquote');
     await expect(ptt).toHaveClass(/border-red-500/, { timeout: 10_000 });
+    // Holding the key auto-repeats; the repeats must not type either.
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Backquote');
     await expect(field).toHaveValue(before);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
