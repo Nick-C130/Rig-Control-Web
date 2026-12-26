@@ -12,6 +12,7 @@ import { loadSettings, saveSettings, registerSettingsHandlers } from "./server/s
 import { getRigctldVersion, checkVersionSupported, emitRigctldStatus, startRigctld, stopRigctld, registerRigctldHandlers } from "./server/rigctld.ts";
 import { sendToRig, startPolling, stopPolling, registerRigCommHandlers, releasePttForSocket } from "./server/rigComm.ts";
 import { initAudioEngine, stopAudio, registerAudioHandlers } from "./server/audio.ts";
+import { autoStartAudio } from "./server/audioAutostart.ts";
 import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwTick, registerCwHandlers } from "./server/cw.ts";
 import { registerVoiceKeyerHandlers, abortVoiceKeyer } from "./server/voiceKeyer.ts";
 import { registerVideoHandlers } from "./server/video.ts";
@@ -136,8 +137,10 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   // Load persisted settings
   loadSettings(ctx, SETTINGS_FILE);
 
-  // Start audio engine (fire-and-forget)
-  initAudioEngine(ctx);
+  // Start the audio engine, then backend audio on the DigiRig or saved sound card (fire-and-forget)
+  initAudioEngine(ctx)
+    .then(() => autoStartAudio(ctx))
+    .catch((err) => console.error("[AUDIO] Auto-start failed:", err));
 
   // Initial rigctld version check
   getRigctldVersion(baseDir).then(v => {
