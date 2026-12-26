@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { parsePskSpot, pskTopics, type ReceptionSpot, type Station } from "../utils/propagation";
+import type { Socket } from "socket.io-client";
+import type { ReceptionSpot, Station } from "../utils/propagation";
 
-export const PSK_REPORTER_URL = "wss://mqtt.pskreporter.info:1886";
 export const SPOT_MAX_AGE_MS = 60 * 60 * 1000;
 const MAX_SPOTS = 1000;
 const FLUSH_MS = 1000;
-const MAX_RECONNECT_MS = 2 * 60 * 1000;
 
 export type FeedStatus = "off" | "connecting" | "live" | "offline";
 
@@ -23,8 +22,8 @@ function prune(spots: Map<string, ReceptionSpot>): void {
   }
 }
 
-/** Live PSK Reporter spots for the station, over one MQTT-over-WebSocket connection. */
-export function usePskReporter(station: Station): { spots: ReceptionSpot[]; status: FeedStatus } {
+/** Live PSK Reporter spots for the station, relayed by the server (server/pskReporter.ts). */
+export function usePskReporter(socket: Socket | null, station: Station): { spots: ReceptionSpot[]; status: FeedStatus } {
   const { call, grid } = station;
   const key = `${call ?? ""}|${grid?.slice(0, 4) ?? ""}`;
   const [spots, setSpots] = useState<ReceptionSpot[]>([]);
@@ -36,52 +35,31 @@ export function usePskReporter(station: Station): { spots: ReceptionSpot[]; stat
     prune(store);
     setSpots([...store.values()]);
 
-    const topics = pskTopics({ call, grid });
-    if (topics.length === 0) {
+    if (!socket || (!call && !grid)) {
       setStatus("off");
       return;
     }
     setStatus("connecting");
 
-    let stopped = false;
     let dirty = false;
-    let end: (() => void) | null = null;
-
-    // Loaded on demand: most sessions never need an MQTT client.
-    import("mqtt").then(mod => {
-      if (stopped) return;
-      const connect = mod.default?.connect ?? mod.connect;
-      const client = connect(PSK_REPORTER_URL, {
-        // PSK Reporter asks clients to identify themselves; IDs must be unique.
-        clientId: `RigControlWeb_${(call ?? grid ?? "").replace(/\//g, ".")}_${Math.random().toString(16).slice(2, 8)}`,
-        keepalive: 60,
-        reconnectPeriod: 5000,
-        connectTimeout: 30_000,
-      });
-      end = () => { client.end(true); };
-
-      client.on("connect", () => {
-        client.options.reconnectPeriod = 5000;
-        setStatus("live");
-        client.subscribe(topics);
-      });
-      // Back off while the network is down, as the feed's operators ask.
-      client.on("reconnect", () => {
-        client.options.reconnectPeriod = Math.min((client.options.reconnectPeriod ?? 5000) * 2, MAX_RECONNECT_MS);
-      });
-      client.on("close", () => { if (!stopped) setStatus("offline"); });
-      client.on("error", err => console.warn("[PSK Reporter]", err.message));
-      client.on("message", (_topic, payload) => {
-        const spot = parsePskSpot(payload.toString());
-        // Overlapping subscriptions deliver duplicates; the sequence number dedupes them.
-        if (!spot || store.has(spot.id)) return;
-        store.set(spot.id, spot);
-        dirty = true;
-      });
-    }).catch(err => {
-      console.warn("[PSK Reporter] could not load the MQTT client:", err);
-      if (!stopped) setStatus("offline");
-    });
+    let wasLive = false;
+    const watch = () => { socket.emit("psk:watch", { call, grid }); };
+    const onSpot = (spot: ReceptionSpot) => {
+      if (store.has(spot.id)) return;
+      store.set(spot.id, spot);
+      dirty = true;
+    };
+    const onStatus = ({ up }: { up: boolean }) => {
+      wasLive ||= up;
+      setStatus(up ? "live" : wasLive ? "offline" : "connecting");
+    };
+    const onDisconnect = () => setStatus("offline");
+    socket.on("psk:spot", onSpot);
+    socket.on("psk:status", onStatus);
+    socket.on("disconnect", onDisconnect);
+    // settings-data follows every sign-in, when the server starts listening for psk events.
+    socket.on("settings-data", watch);
+    watch();
 
     // Batch updates so a busy band doesn't re-render the map on every spot.
     let ticks = 0;
@@ -95,11 +73,14 @@ export function usePskReporter(station: Station): { spots: ReceptionSpot[]; stat
     }, FLUSH_MS);
 
     return () => {
-      stopped = true;
       clearInterval(flush);
-      end?.();
+      socket.off("psk:spot", onSpot);
+      socket.off("psk:status", onStatus);
+      socket.off("disconnect", onDisconnect);
+      socket.off("settings-data", watch);
+      socket.emit("psk:unwatch");
     };
-  }, [key, call, grid]);
+  }, [socket, key, call, grid]);
 
   return { spots, status };
 }

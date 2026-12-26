@@ -963,7 +963,7 @@ function CompactLayout({
             bodyClassName="p-0"
             headerSize="sm"
           >
-            <PropagationPanel solarData={solarData} callsign={callsign} />
+            <PropagationPanel socket={socket} solarData={solarData} callsign={callsign} />
           </PanelChrome>
         );
 

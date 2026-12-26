@@ -963,7 +963,7 @@ function PhoneLayout({
             bodyClassName="p-0"
             headerSize="md"
           >
-            <PropagationPanel solarData={solarData} callsign={callsign} />
+            <PropagationPanel socket={socket} solarData={solarData} callsign={callsign} />
           </PanelChrome>
         );
 
