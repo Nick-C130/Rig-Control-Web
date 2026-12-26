@@ -346,7 +346,7 @@ export function usePotaSpots({
 
   const pota = useSpotSource<PotaSpot>({
     enabled: potaEnabled,
-    fetchUrl: "https://api.pota.app/spot/",
+    fetchUrl: "https://api.pota.app/spot/activator",
     logPrefix: "pota",
     verboseRef: spotsVerboseRef,
     accessors: potaAccessors,

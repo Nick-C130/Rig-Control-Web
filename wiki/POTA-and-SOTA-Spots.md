@@ -130,4 +130,4 @@ Spots are fetched browser-side directly from external APIs (api.pota.app, api2.s
 
 - **System clock** — see above. This is the most common cause.
 - **Firewall or security software** — the fetch requests are outbound HTTPS to the spot APIs. Corporate firewalls, VPNs, or antivirus software may block these connections on one machine but not another.
-- **Network connectivity** — verify you can reach the APIs by opening `https://api.pota.app/spot/` in a browser tab on the affected machine.
+- **Network connectivity** — verify you can reach the APIs by opening `https://api.pota.app/spot/activator` in a browser tab on the affected machine.
