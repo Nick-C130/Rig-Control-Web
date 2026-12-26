@@ -301,14 +301,17 @@ ipcMain.handle('get-fullscreen', (event) => {
 // dock-icon relaunch (see createWindow()'s serverStarted guard above).
 ipcMain.handle('save-text-file', async (event, { content, defaultFilename }: { content: string; defaultFilename: string }) => {
   const senderWin = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  const filters = /\.adi$/i.test(defaultFilename)
+    ? [{ name: 'ADIF log', extensions: ['adi'] }]
+    : [{ name: 'Text Files', extensions: ['txt'] }];
   const result = senderWin
     ? await dialog.showSaveDialog(senderWin, {
         defaultPath: defaultFilename,
-        filters: [{ name: 'Text Files', extensions: ['txt'] }],
+        filters,
       })
     : await dialog.showSaveDialog({
         defaultPath: defaultFilename,
-        filters: [{ name: 'Text Files', extensions: ['txt'] }],
+        filters,
       });
   if (result.canceled || !result.filePath) return { ok: false };
   try {

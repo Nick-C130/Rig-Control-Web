@@ -68,7 +68,8 @@ export type PanelType =
   | 'solar'
   | 'mufmap'
   | 'spectrum_hamlib'
-  | 'spectrum_audio';
+  | 'spectrum_audio'
+  | 'logbook';
 
 export interface GridItem {
   i: string;
@@ -122,6 +123,7 @@ export const PANEL_LABELS: Record<PanelType, string> = {
   mufmap: 'MUF Map',
   spectrum_hamlib: 'Spectrum Scope',
   spectrum_audio: 'Audio Waterfall',
+  logbook: 'Logbook',
 };
 
 export const PANEL_MIN_SIZES: Partial<Record<PanelType, { minW: number; minH: number }>> = {
