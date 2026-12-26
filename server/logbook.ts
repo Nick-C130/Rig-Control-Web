@@ -180,6 +180,10 @@ export interface Logbook {
   /** One pass of the radio-state push; exported for tests. */
   pushRadio(now?: number): Promise<void>;
   addQso(input: unknown): { ok: boolean; error?: string; id?: string };
+  /** The current station settings. The grid and park change between activations; don't cache them. */
+  getStation(): Readonly<StationSettings>;
+  /** Calls `listener` after the station settings change. Returns a function that unsubscribes. */
+  onStationChange(listener: (station: Readonly<StationSettings>) => void): () => void;
 }
 
 export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
@@ -199,6 +203,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
   let radioNotBefore = 0;
   let day = utcDay();
   let timer: NodeJS.Timeout | null = null;
+  const stationListeners = new Set<(station: Readonly<StationSettings>) => void>();
 
   const configured = () => !!config.url && !!config.token;
 
@@ -476,6 +481,9 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
         return { ok: false, error: saveError };
       }
       broadcast();
+      if (JSON.stringify(previous) !== JSON.stringify(station)) {
+        for (const listener of stationListeners) listener({ ...station });
+      }
       return { ok: true };
     });
     on("log:sync-now", async (data) => {
@@ -510,6 +518,11 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     addQso,
     syncNow,
     pushRadio,
+    getStation: () => ({ ...log.station }),
+    onStationChange(listener) {
+      stationListeners.add(listener);
+      return () => stationListeners.delete(listener);
+    },
     start() {
       if (timer) return;
       timer = setInterval(tick, TICK_MS);

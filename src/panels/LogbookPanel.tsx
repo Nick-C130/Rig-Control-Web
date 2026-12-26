@@ -78,7 +78,7 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
   const w = state.wavelog;
 
   const saveStation = async () => {
-    const { myPark: _park, ...fields } = station;
+    const { myPark: _park, myGrid: _grid, ...fields } = station;
     const reply = await request("log:set-station", fields);
     setMessage(reply.ok ? "Station saved" : reply.error ?? "Could not save");
   };
@@ -137,7 +137,6 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
           {stationInput("stationCallsign", "Station callsign", "VK2ABC/P")}
           {stationInput("operator", "Operator (if different)", "")}
           {stationInput("myState", "State", "NSW")}
-          {stationInput("myGrid", "Grid square", "QF56")}
           {stationInput("txPower", "TX power (W)", "10")}
         </div>
         <button type="submit" className={button} data-testid="log-setup-save">Save station</button>
@@ -284,6 +283,7 @@ export default function LogbookPanel({ socket, status, connected }: {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editing, setEditing] = useState<string | null>(null);
   const [parkDraft, setParkDraft] = useState<string | null>(null);
+  const [gridDraft, setGridDraft] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -356,6 +356,13 @@ export default function LogbookPanel({ socket, status, connected }: {
     } else {
       setError(reply.error ?? "Could not save the park");
     }
+  };
+
+  const commitGrid = async () => {
+    if (gridDraft === null) return;
+    const reply = await request("log:set-station", { myGrid: gridDraft });
+    if (reply.ok) setGridDraft(null);
+    else setError(reply.error ?? "Could not save the grid");
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -475,19 +482,35 @@ export default function LogbookPanel({ socket, status, connected }: {
               Set your station callsign to start logging
             </button>
           )}
-          <Field label="My park (blank when not activating)">
-            <input
-              className={cn(input, "uppercase")}
-              data-testid="log-my-park"
-              value={parkDraft ?? myPark}
-              placeholder="AU-0001"
-              onChange={(e) => setParkDraft(e.target.value)}
-              onBlur={() => void commitPark()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.currentTarget.blur();
-              }}
-            />
-          </Field>
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="My park (blank when not activating)" className="col-span-2">
+              <input
+                className={cn(input, "uppercase")}
+                data-testid="log-my-park"
+                value={parkDraft ?? myPark}
+                placeholder="AU-0001"
+                onChange={(e) => setParkDraft(e.target.value)}
+                onBlur={() => void commitPark()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+              />
+            </Field>
+            <Field label="My grid">
+              <input
+                className={cn(input, "uppercase")}
+                data-testid="log-my-grid"
+                value={gridDraft ?? state.station.myGrid}
+                placeholder="QF56"
+                maxLength={8}
+                onChange={(e) => setGridDraft(e.target.value)}
+                onBlur={() => void commitGrid()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+              />
+            </Field>
+          </div>
 
           <form onSubmit={submit} className="space-y-2" data-testid="log-form">
             <div className="grid grid-cols-4 gap-2">

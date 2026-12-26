@@ -130,6 +130,20 @@ describe("logbook", () => {
     expect(fs.readdirSync(dir).some((f) => f.includes(".corrupt-"))).toBe(true);
   });
 
+  it("stamps each QSO with the grid at the time and reports station changes", async () => {
+    const { send, logbook } = setup();
+    const seen: string[] = [];
+    logbook.onStationChange((s) => seen.push(s.myGrid));
+    await send("log:set-station", { stationCallsign: "VK2ABC", myGrid: "qf56" });
+    await send("log:add", contact);
+    await send("log:set-station", { myGrid: "QF22" });
+    await send("log:set-station", { myGrid: "QF22" }); // unchanged: no event
+    await send("log:add", { ...contact, call: "VK4AAA" });
+    expect((await send("log:get")).qsos.map((q: any) => q.myGrid)).toEqual(["QF56", "QF22"]);
+    expect(logbook.getStation().myGrid).toBe("QF22");
+    expect(seen).toEqual(["QF56", "QF22"]);
+  });
+
   it("rejects bad input", async () => {
     const { send } = setup();
     expect((await send("log:add", contact)).error).toMatch(/station callsign/);
