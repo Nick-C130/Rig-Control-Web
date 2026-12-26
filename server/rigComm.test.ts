@@ -422,10 +422,12 @@ describe('socket handlers for #140', () => {
     const handlers = new Map<string, (...a: any[]) => any>();
     const emitted: Array<[string, unknown]> = [];
     const socket = {
+      id: 's1',
       data: {},
       on: (ev: string, fn: (...a: any[]) => any) => { handlers.set(ev, fn); },
       emit: (ev: string, p: unknown) => { emitted.push([ev, p]); },
     } as any;
+    ctx.authenticatedSockets.set('s1', {} as any);
     registerRigCommHandlers(socket, ctx);
     return { ctx, handlers, emitted };
   }

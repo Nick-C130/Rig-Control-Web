@@ -12,8 +12,8 @@ import { loadSettings, saveSettings, registerSettingsHandlers } from "./server/s
 import { getRigctldVersion, checkVersionSupported, emitRigctldStatus, startRigctld, stopRigctld, registerRigctldHandlers } from "./server/rigctld.ts";
 import { sendToRig, startPolling, stopPolling, registerRigCommHandlers, releasePttForSocket } from "./server/rigComm.ts";
 import { initAudioEngine, stopAudio, registerAudioHandlers } from "./server/audio.ts";
-import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwTick, registerCwHandlers } from "./server/cw.ts";
-import { registerVoiceKeyerHandlers, abortVoiceKeyer } from "./server/voiceKeyer.ts";
+import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwText, stopCwTick, registerCwHandlers } from "./server/cw.ts";
+import { registerVoiceKeyerHandlers, stopVoiceKeyer } from "./server/voiceKeyer.ts";
 import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
 import { registerAutodetectHandlers } from "./server/autodetect.ts";
@@ -343,7 +343,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   const releaseSocketResources = (socketId: string, clientId: string, graceMic = false) => {
     // Unkey the rig if this socket was the one holding PTT (#124); fire-and-forget, errors are
     // handled and logged inside.
-    if (ctx.voiceJob?.socketId === socketId) abortVoiceKeyer(ctx);
+    if (ctx.voiceJob?.socketId === socketId) void stopVoiceKeyer(ctx);
     void releasePttForSocket(ctx, socketId);
     releasePskForSocket(socketId);
 
@@ -509,7 +509,18 @@ export async function startServer(appPath?: string, userDataPath?: string) {
       return () => vlogInfra(`[SHUTDOWN] ${label} done (${Date.now() - start}ms)`);
     };
 
-    let done = step("closeKeyerPort");
+    // Quitting while keyed would leave the radio transmitting once rigctld is gone.
+    let done = step("unkey (2s cap)");
+    stopCwText(ctx);
+    cwSetKey(ctx, false);
+    const owner = ctx.voiceJob?.owner ?? ctx.pttOwnerSocketId;
+    if (owner) {
+      const unkeyed = ctx.voiceJob ? stopVoiceKeyer(ctx) : releasePttForSocket(ctx, owner);
+      await Promise.race([unkeyed, new Promise<void>(r => setTimeout(r, 2000))]);
+    }
+    done();
+
+    done = step("closeKeyerPort");
     await closeKeyerPort(ctx);
     done();
 
