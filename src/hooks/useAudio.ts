@@ -369,7 +369,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
 
       audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({
         sampleRate: 48000,
-        latencyHint: 'interactive'
+        // Larger output buffers, so the audio thread wakes less often (battery). The CW
+        // sidetone has its own low-latency context.
+        latencyHint: 'playback'
       });
       const ctx = audioContextRef.current;
       vlog(`[AUDIO-DIAG] AudioContext actual sampleRate=${ctx.sampleRate} (requested 48000)`);
@@ -661,7 +663,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       if (!audioContextRef.current) {
         audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({
           sampleRate: 48000,
-          latencyHint: 'interactive'
+          // Larger output buffers, so the audio thread wakes less often (battery). The CW
+          // sidetone has its own low-latency context.
+          latencyHint: 'playback'
         });
       }
       const ctx = audioContextRef.current;

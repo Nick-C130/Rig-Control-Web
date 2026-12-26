@@ -18,8 +18,10 @@ export function usePanelState(callsign = "") {
   const [isCompactVFOCollapsed, setIsCompactVFOCollapsed] = usePersistedCollapsed(ns, "compact-vfo-collapsed", "vfo-collapsed", true, callsign);
   const [isPhoneVFOCollapsed, setIsPhoneVFOCollapsed] = usePersistedCollapsed(ns, "phone-vfo-collapsed", "vfo-collapsed", true, callsign);
 
-  const [isCompactVideoCollapsed, setIsCompactVideoCollapsed] = usePersistedCollapsed(ns, "compact-video-feed-collapsed", "video-feed-collapsed", true, callsign);
-  const [isPhoneVideoCollapsed, setIsPhoneVideoCollapsed] = usePersistedCollapsed(ns, "phone-video-feed-collapsed", "video-feed-collapsed", true, callsign);
+  // Video and Spectrum Scope start collapsed to save battery. Their storage keys were renamed so
+  // installs that had saved them as open get the new default once.
+  const [isCompactVideoCollapsed, setIsCompactVideoCollapsed] = usePersistedCollapsed(ns, "compact-video-display-collapsed", null, true, callsign);
+  const [isPhoneVideoCollapsed, setIsPhoneVideoCollapsed] = usePersistedCollapsed(ns, "phone-video-display-collapsed", null, true, callsign);
 
   const [isCompactAudioFeedCollapsed, setIsCompactAudioFeedCollapsed] = usePersistedCollapsed(ns, "compact-audio-feed-collapsed", "audio-feed-collapsed", true, callsign);
   const [isPhoneAudioFeedCollapsed, setIsPhoneAudioFeedCollapsed] = usePersistedCollapsed(ns, "phone-audio-feed-collapsed", "audio-feed-collapsed", true, callsign);
@@ -45,8 +47,8 @@ export function usePanelState(callsign = "") {
   const [isCompactFt8DecodeCollapsed, setIsCompactFt8DecodeCollapsed] = usePersistedCollapsed(ns, "compact-ft8decode-collapsed", "ft8decode-collapsed", false, callsign);
   const [isPhoneFt8DecodeCollapsed, setIsPhoneFt8DecodeCollapsed] = usePersistedCollapsed(ns, "phone-ft8decode-collapsed", null, false, callsign);
 
-  const [isCompactSpectrumHamlibCollapsed, setIsCompactSpectrumHamlibCollapsed] = usePersistedCollapsed(ns, "compact-spectrum-hamlib-collapsed", "spectrum-hamlib-collapsed", false, callsign);
-  const [isPhoneSpectrumHamlibCollapsed, setIsPhoneSpectrumHamlibCollapsed] = usePersistedCollapsed(ns, "phone-spectrum-hamlib-collapsed", null, false, callsign);
+  const [isCompactSpectrumHamlibCollapsed, setIsCompactSpectrumHamlibCollapsed] = usePersistedCollapsed(ns, "compact-spectrum-scope-collapsed", null, true, callsign);
+  const [isPhoneSpectrumHamlibCollapsed, setIsPhoneSpectrumHamlibCollapsed] = usePersistedCollapsed(ns, "phone-spectrum-scope-collapsed", null, true, callsign);
 
   const [isCompactSpectrumAudioCollapsed, setIsCompactSpectrumAudioCollapsed] = usePersistedCollapsed(ns, "compact-spectrum-audio-collapsed", "spectrum-audio-collapsed", false, callsign);
   const [isPhoneSpectrumAudioCollapsed, setIsPhoneSpectrumAudioCollapsed] = usePersistedCollapsed(ns, "phone-spectrum-audio-collapsed", null, false, callsign);

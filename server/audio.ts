@@ -73,6 +73,10 @@ export function sanitizeAudioSettingsUpdate(
   return result;
 }
 
+// One inbound (radio -> browser) Opus packet, in samples at 48 kHz: 40 ms. Twice the 20 ms packet
+// means half as many encodes, sends, decodes and wake-ups on both ends, for 20 ms more delay.
+export const INBOUND_FRAME_SAMPLES = 1920;
+
 // Accumulates incoming PCM chunks into fixed-size frames using a preallocated append buffer
 // instead of Buffer.concat per chunk — this fires continuously on a hot, long-running
 // real-time audio path, where a fresh allocation+copy per callback is avoidable GC pressure.
@@ -266,9 +270,11 @@ export function buildCaptureOptions(portAudio: any, deviceId: number) {
     sampleRate: 48000,
     deviceId,
     closeOnError: false,
-    framesPerBuffer: 0,
+    // One inbound Opus packet per callback. 0 (PortAudio's choice) gave 2-3 ms periods on real
+    // hardware: hundreds of wake-ups a second for audio that is only sent every 40 ms.
+    framesPerBuffer: INBOUND_FRAME_SAMPLES,
     maxQueue: 10,
-    highwaterMark: 256,
+    highwaterMark: INBOUND_FRAME_SAMPLES * 2,
   };
 }
 
@@ -279,7 +285,7 @@ export function buildPlaybackOptions(portAudio: any, deviceId: number) {
     sampleRate: 48000,
     deviceId,
     closeOnError: false,
-    framesPerBuffer: 0,
+    framesPerBuffer: 960,
     maxQueue: 20,
   };
 }
@@ -427,7 +433,7 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
       });
       const inputStream = ctx.audioInputProcess;
 
-      const FRAME_SIZE_BYTES = 960 * 2;
+      const FRAME_SIZE_BYTES = INBOUND_FRAME_SAMPLES * 2;
       const pcmAccumulator = new PcmFrameAccumulator(FRAME_SIZE_BYTES);
       let inboundSentCount = 0;
       let inboundLastLogMs = Date.now();

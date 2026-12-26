@@ -318,7 +318,6 @@ export default function App() {
     videoError, setVideoError,
     videoStatus,
     videoSettings, setVideoSettings,
-    videoAutoStart,
     videoDevices,
     isElectronSource,
     isVideoSettingsOpen, setIsVideoSettingsOpen,
@@ -332,7 +331,7 @@ export default function App() {
     enumerateVideoDevices,
     startVideoCapture,
     stopVideoCapture,
-  } = useVideoStream({ socket, settingsLoaded });
+  } = useVideoStream({ socket });
 
   const [isAudioSettingsOpen, setIsAudioSettingsOpen] = useState(false);
 

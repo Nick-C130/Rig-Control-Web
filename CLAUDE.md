@@ -72,6 +72,20 @@ Backend: `server.ts` orchestrates the modules in `server/`; `ServerContext` (`se
 - `radios.json` is read-only; do not modify it. `settings.json` is auto-created and gitignored.
 - The Electron app serves the built `dist/`, so run `npm run build` after frontend changes.
 
+## Power Use
+
+The app is meant to run all day on a laptop battery, so nothing should wake the CPU or GPU when there is no new work.
+
+- **No idle `requestAnimationFrame` loops.** `SpectrumHamlibPanel` draws only when `spectrum-data` arrives; `SpectrumAudioPanel` runs on a timer at about 15 frames a second ("Live") and checks twice a second when there is no audio.
+- **Spectrum frames are capped at 10 a second** in all three sources (`server/spectrumThrottle.ts`), before decoding, parsing or FFT where possible.
+- **Short timers stop when idle.** The browser CW keyer's 4 ms tick runs only while an element is being sent or a paddle is held.
+- **AudioWorklet messages are batched** (`CaptureProcessor` posts 960 samples, not each 128-sample quantum).
+- **No looping CSS animations** on anything that stays on screen; spinners for short operations are fine.
+- Electron sets `force_low_power_gpu`.
+- **Inbound audio uses 40 ms Opus packets** (`INBOUND_FRAME_SAMPLES`), with capture `framesPerBuffer` matching it and playback at 960. The browser's receive `AudioContext` uses `latencyHint: 'playback'`. Both trade some delay for fewer wake-ups.
+- **Video and the Spectrum Scope are off by default:** both panels start collapsed, and the camera never starts on its own (`videoAutoStart` is still saved by the server but no client acts on it).
+- **Where the floor is** (Linux, headless Chromium, PulseAudio null sink, percent of one core, browser + server): a bare page and Node process doing only the same 40 ms audio relay cost about 8%, the app about 9% while listening and under 1% idle. Going much below that needs a different audio design, not tuning.
+
 ## Topic files
 
 Claude Code loads each file when you read or edit a file it covers. Read it yourself before planning work in that area, or if you edit files by shell command. Put new detail in the matching topic file, not here.

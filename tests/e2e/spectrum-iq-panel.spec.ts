@@ -196,6 +196,8 @@ test.describe('SpectrumHamlibPanel Audio I/Q source via a PipeWire loopback', ()
       const panel = page.locator(
         'xpath=//span[normalize-space(text())="Spectrum Scope"]/ancestor::div[contains(@class,"rounded-xl")][1]',
       );
+      // The panel starts collapsed (battery); open it.
+      await panel.getByTitle('Expand').click();
       const spectrumCanvas = panel.locator('canvas').first();
       await expect(spectrumCanvas).toBeVisible({ timeout: 10_000 });
 

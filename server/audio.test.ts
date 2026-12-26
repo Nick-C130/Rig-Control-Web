@@ -163,11 +163,11 @@ describe('stream option builders (#126)', () => {
     const inOpts = buildCaptureOptions(pa, 3);
     expect(inOpts.deviceId).toBe(3);
     expect(inOpts.closeOnError).toBe(false);
-    expect(inOpts.framesPerBuffer).toBe(0);
+    expect(inOpts.framesPerBuffer).toBe(1920);
     const outOpts = buildPlaybackOptions(pa, 4);
     expect(outOpts.deviceId).toBe(4);
     expect(outOpts.closeOnError).toBe(false);
-    expect(outOpts.framesPerBuffer).toBe(0);
+    expect(outOpts.framesPerBuffer).toBe(960);
   });
 
   it('does not accept a buffer-size key in audio settings updates', () => {
