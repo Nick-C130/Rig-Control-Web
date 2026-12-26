@@ -55,14 +55,28 @@ class PlaybackProcessor extends AudioWorkletProcessor {
 class CaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
+    // One 20 ms Opus frame at 48 kHz. Posting each 128-sample render quantum instead would
+    // wake the main thread 375 times a second rather than 50.
+    this.frame = new Float32Array(960);
+    this.filled = 0;
   }
 
   process(inputs, outputs, parameters) {
     const input = inputs[0];
     if (input && input.length > 0) {
       const channel = input[0];
-      // Send the Float32Array to the main thread
-      this.port.postMessage({ type: 'pcm', pcm: new Float32Array(channel) });
+      let offset = 0;
+      while (offset < channel.length) {
+        const n = Math.min(channel.length - offset, this.frame.length - this.filled);
+        this.frame.set(channel.subarray(offset, offset + n), this.filled);
+        this.filled += n;
+        offset += n;
+        if (this.filled === this.frame.length) {
+          // Send a copy: the frame buffer is reused.
+          this.port.postMessage({ type: 'pcm', pcm: this.frame.slice() });
+          this.filled = 0;
+        }
+      }
     }
     return true;
   }

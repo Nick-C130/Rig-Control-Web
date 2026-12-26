@@ -13,6 +13,11 @@ const SPECTRUM_RATIO = 0.3;
 const FLOOR_DEFAULT = -55;
 const CEILING_DEFAULT = 0;
 const WATERFALL_MAX_LINES = 300;
+// Redraw cadence. Drawing on every display refresh (60-144 Hz) is the costliest thing this
+// panel can do on battery, so "Live" runs at about 15 frames a second.
+const LIVE_FRAME_INTERVAL_MS = 66;
+// With no audio to draw, only check back occasionally.
+const NO_AUDIO_RETRY_MS = 500;
 const LS_PREFIX = "spectrum-audio-";
 
 // "WSJT-X" waterfall mode fixed preset — mimics WSJT-X's default Wide Graph
@@ -199,7 +204,7 @@ function SpectrumAudioPanel({
       const wfCanvas = waterfallCanvasRef.current;
 
       if (!analyser || !specCanvas || !wfCanvas) {
-        animFrameRef.current = requestAnimationFrame(draw);
+        schedule(NO_AUDIO_RETRY_MS);
         return;
       }
 
@@ -244,7 +249,8 @@ function SpectrumAudioPanel({
         powerAccumCountRef.current += 1;
 
         const now = performance.now();
-        if (now - intervalStartMsRef.current >= WSJTX_MEASUREMENT_INTERVAL_MS) {
+        // Half a display frame of slack, or timer jitter would skip every other measurement.
+        if (now - intervalStartMsRef.current >= WSJTX_MEASUREMENT_INTERVAL_MS - 8) {
           const count = powerAccumCountRef.current || 1;
           const measurement = new Float32Array(endBin);
           for (let i = 0; i < endBin; i++) measurement[i] = 10 * Math.log10(Math.max(accum[i] / count, 1e-300));
@@ -269,7 +275,7 @@ function SpectrumAudioPanel({
 
       if (!displayFrame) {
         // Still accumulating this measurement/row — nothing new to paint this tick.
-        animFrameRef.current = requestAnimationFrame(draw);
+        schedule();
         return;
       }
 
@@ -331,11 +337,22 @@ function SpectrumAudioPanel({
         }
       }
 
-      animFrameRef.current = requestAnimationFrame(draw);
+      schedule();
     };
+
+    // The timer paces the loop; requestAnimationFrame lines the paint up with the display and
+    // pauses it while the window is hidden. The wait is shortened by one 60 Hz frame for that.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const interval = waterfallMode === "wsjtx" ? WSJTX_MEASUREMENT_INTERVAL_MS : LIVE_FRAME_INTERVAL_MS;
+    function schedule(delayMs = interval - 16) {
+      timer = setTimeout(() => {
+        animFrameRef.current = requestAnimationFrame(draw);
+      }, delayMs);
+    }
 
     animFrameRef.current = requestAnimationFrame(draw);
     return () => {
+      clearTimeout(timer);
       cancelAnimationFrame(animFrameRef.current);
     };
   }, [isCollapsed, audioStatus, colorMapId, analyserNodeRef, bandwidth, mode, displayBandwidth, bwOverride, waterfallMode, spectrumHeight, waterfallHeight, canvasCssWidth]);
