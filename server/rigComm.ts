@@ -846,6 +846,25 @@ async function noteAnswer(ctx: ServerContext): Promise<void> {
   }
 }
 
+type TxMeters = { alc: string; powerMeter: string; swr: string };
+
+/**
+ * Reads the TX meters one by one. Rigs often lack some of them (the Xiegu G90 has SWR but neither
+ * ALC nor RFPOWER_METER), so a refused read keeps its previous value and must not skip the others.
+ */
+export async function readTxMeters(read: (cmd: string) => Promise<string>, previous: TxMeters): Promise<TxMeters> {
+  const meter = (level: string, fallback: string) =>
+    read(`l ${level}`).catch(() => {
+      vlog(`TX level ${level} poll failed, might not be supported`);
+      return fallback;
+    });
+  return {
+    alc: await meter("ALC", previous.alc),
+    powerMeter: await meter("RFPOWER_METER", previous.powerMeter),
+    swr: await meter("SWR", previous.swr),
+  };
+}
+
 async function pollRig(ctx: ServerContext): Promise<void> {
   if (ctx.powerState === 'off') {
     // A set-power(true) request runs its own dedicated get_powerstat confirmation loop against
@@ -906,13 +925,10 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     let swr = ctx.lastStatus.swr?.toString() || "1.0";
 
     if (isPttActive) {
-      try {
-        alc = await sendToRig(ctx, "l ALC", true);
-        powerMeter = await sendToRig(ctx, "l RFPOWER_METER", true);
-        swr = await sendToRig(ctx, "l SWR", true);
-      } catch (e) {
-        vlog("TX levels poll failed, might not be supported");
-      }
+      ({ alc, powerMeter, swr } = await readTxMeters(
+        (cmd) => sendToRig(ctx, cmd, true),
+        { alc, powerMeter, swr },
+      ));
     }
 
     const frequency = await sendToRig(ctx, "f", true);
