@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, resetRigState, sendToRig } from './rigComm.ts';
+import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
 import { createInitialContext } from './context.ts';
 
 describe('normalizeVfoName', () => {
@@ -615,5 +615,25 @@ describe('VFO and split handlers on a rig that cannot read the VFO (#140 follow-
     await handlers.get('set-vfo')!('VFOB');
     expect(ctx.trackedVfo).toBe('VFOA');
     expect(emitted).toContainEqual(['rig-op-error', 'Failed to set VFO']);
+  });
+});
+
+describe('readTxMeters', () => {
+  const previous = { alc: '0', powerMeter: '0', swr: '1.0' };
+
+  it('still reads SWR on a rig without ALC or RFPOWER_METER (Xiegu G90)', async () => {
+    const meters = await readTxMeters(async (cmd) => {
+      if (cmd !== 'l SWR') throw `RPRT -11: "${cmd}"`;
+      return '2.600000';
+    }, previous);
+    expect(meters).toEqual({ alc: '0', powerMeter: '0', swr: '2.600000' });
+  });
+
+  it('keeps the previous SWR when only that read fails', async () => {
+    const meters = await readTxMeters(async (cmd) => {
+      if (cmd === 'l SWR') throw 'RPRT -8';
+      return '0.5';
+    }, { ...previous, swr: '1.8' });
+    expect(meters).toEqual({ alc: '0.5', powerMeter: '0.5', swr: '1.8' });
   });
 });
