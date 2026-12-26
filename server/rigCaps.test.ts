@@ -17,8 +17,7 @@ import {
   nbToHamlib,
   nbFromHamlib,
   parseVfoCaps,
-  resolveVfoSupport,
-} from "./rigCaps.ts";
+  resolveVfoSupport, parseMaxTxWatts } from "./rigCaps.ts";
 
 // Trimmed from `rigctl -m 1037 --dump-caps` (FTDX-3000, Hamlib 5.0.0~git).
 const FTDX3000_DUMP = `
@@ -257,5 +256,15 @@ describe("VFO capability resolution (#140 follow-up)", () => {
   ])("%s", (_name, readable, lines, expected) => {
     const r = resolveVfoSupport(readable as boolean, parseVfoCaps(lines as string[]));
     expect([r.vfoSupported, r.vfoReadable, r.splitSupported, r.splitReadable]).toEqual(expected);
+  });
+});
+
+describe("parseMaxTxWatts", () => {
+  it("takes the highest High power entry (G90 lists 20 W)", () => {
+    expect(parseMaxTxWatts(["\t\tLow power: 2 W, High power: 20 W", "\t\tLow power: 1 W, High power: 20 W"])).toBe(20);
+  });
+
+  it("falls back to 100 W when dump_caps does not say", () => {
+    expect(parseMaxTxWatts(["Model name:\tDummy"])).toBe(100);
   });
 });

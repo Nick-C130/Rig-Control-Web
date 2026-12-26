@@ -594,7 +594,7 @@ function CompactLayout({
                 <div className="flex items-center gap-1.5" data-testid="meter-readout-summary">
                   <span className={cn("text-[0.625rem] font-mono font-bold", status.ptt ? "text-red-500" : "text-emerald-500")}>
                     {status.ptt
-                      ? `${Math.round((status.powerMeter ?? 0) * 100)}W`
+                      ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
                       : (status.smeter ?? -54) > 0 ? `S9+${status.smeter}dB` : `S${Math.round(((status.smeter ?? -54) + 54) / 6)}`}
                   </span>
                   <span className="text-line-strong text-[0.5rem]">·</span>
