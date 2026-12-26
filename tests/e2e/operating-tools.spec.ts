@@ -1,0 +1,98 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { test, expect } from '../fixtures/test.ts';
+import { startDummyRigctld, type DummyRigctld } from '../fixtures/rigctld-dummy.ts';
+import { connectToDummy, disconnectFromDummy } from './connect-helper.ts';
+import { openSettings } from './header-menu.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../..');
+
+test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['microphone'] });
+
+// Status bar, band buttons, licence warnings, power control and TX macros under the VFO.
+test.describe('Operating tools', () => {
+  test.setTimeout(90_000);
+
+  let dummy: DummyRigctld;
+  test.beforeAll(async () => { dummy = await startDummyRigctld(REPO_ROOT); });
+  test.afterAll(async () => { await dummy.stop(); });
+
+  test('bands, licence warnings, power, presets and macros', async ({ page }) => {
+    await page.goto('/');
+    await connectToDummy(page, dummy);
+    const tools = page.getByTestId('operating-tools');
+    const frequency = tools.locator('xpath=..').locator('input[type="number"]').first();
+    const modeSelect = page.getByTestId('modebw-mode-select-compact');
+    const warning = page.getByTestId('privilege-warning');
+    let keyerChanged = false;
+
+    try {
+      await expect(page.getByTestId('status-bar')).toContainText('Radio connected');
+      await expect(page.getByTestId('status-utc')).toContainText('UTC');
+      await expect(page.getByTestId('status-tx')).toHaveText('RX');
+
+      await page.getByTestId('licence-class').selectOption('foundation');
+      await page.getByRole('button', { name: '10 W', exact: true }).click();
+      await expect(page.getByTestId('power-watts')).toHaveText('~10 W');
+      await expect(page.getByRole('button', { name: '20 W', exact: true })).toHaveCount(0);
+
+      await page.getByTestId('band-20m').click();
+      await expect(frequency).toHaveValue('14.285000');
+      await expect(modeSelect).toHaveValue('USB');
+      await expect(warning).toContainText('Outside Foundation privileges');
+
+      await page.getByTestId('band-40m').click();
+      await expect(frequency).toHaveValue('7.090000');
+      await expect(modeSelect).toHaveValue('LSB');
+      await expect(warning).toHaveCount(0);
+
+      await tools.getByRole('button', { name: /Presets/ }).click();
+      await tools.getByRole('button', { name: 'FT8 40', exact: true }).click();
+      await expect(frequency).toHaveValue('7.074000');
+
+      // Record a voice clip with the browser's fake microphone, then delete it.
+      await page.getByTestId('band-40m').click();
+      await modeSelect.selectOption('LSB');
+      await page.getByTestId('macro-edit').click();
+      await page.getByRole('button', { name: 'Record F1' }).click();
+      await page.waitForTimeout(700);
+      await page.getByRole('button', { name: 'Stop recording F1' }).click();
+      await expect(page.getByRole('button', { name: 'Listen to F1' })).toBeEnabled();
+      await page.getByRole('button', { name: 'Close' }).click();
+      await expect(page.getByTestId('macro-1')).toBeEnabled();
+      // No backend audio is running here, so the server refuses to key.
+      await page.getByTestId('macro-1').click();
+      await expect(page.getByText('Start backend audio', { exact: false })).toBeVisible();
+      await page.getByTestId('macro-edit').click();
+      await page.getByRole('button', { name: 'Delete F1' }).click();
+      await expect(page.getByRole('button', { name: 'Delete F1' })).toBeDisabled();
+      await page.getByRole('button', { name: 'Close' }).click();
+
+      // CW macro through CAT PTT keying.
+      await openSettings(page);
+      await page.getByRole('button', { name: 'cw', exact: true }).click();
+      const keyerToggle = page.getByText('Enable CW Keyer', { exact: true }).locator('xpath=../..').locator('button');
+      if (!/bg-emerald-500/.test((await keyerToggle.getAttribute('class')) ?? '')) await keyerToggle.click();
+      keyerChanged = true;
+      await page.getByRole('button', { name: 'CAT PTT', exact: true }).click();
+      await page.locator('button:has(svg.lucide-x)').click();
+      await modeSelect.selectOption('CW');
+      await page.getByTestId('macro-1').click();
+      await expect(tools).toContainText('Sending: CQ POTA DE ADMIN ADMIN K');
+      await page.keyboard.press('Escape');
+      await expect(tools).not.toContainText('Sending:');
+      await expect(page.getByTestId('macro-stop')).toBeDisabled();
+    } finally {
+      if (await page.getByRole('dialog').count()) await page.getByRole('button', { name: 'Close' }).click();
+      await page.getByTestId('licence-class').selectOption('none');
+      if (keyerChanged) {
+        await openSettings(page);
+        await page.getByRole('button', { name: 'cw', exact: true }).click();
+        await page.getByText('Enable CW Keyer', { exact: true }).locator('xpath=../..').locator('button').click();
+        await page.locator('button:has(svg.lucide-x)').click();
+      }
+      await disconnectFromDummy(page);
+    }
+  });
+});

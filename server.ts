@@ -13,6 +13,7 @@ import { getRigctldVersion, checkVersionSupported, emitRigctldStatus, startRigct
 import { sendToRig, startPolling, stopPolling, registerRigCommHandlers, releasePttForSocket } from "./server/rigComm.ts";
 import { initAudioEngine, stopAudio, registerAudioHandlers } from "./server/audio.ts";
 import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwTick, registerCwHandlers } from "./server/cw.ts";
+import { registerVoiceKeyerHandlers, abortVoiceKeyer } from "./server/voiceKeyer.ts";
 import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
 import { registerHidrawHandlers } from "./server/hidraw.ts";
@@ -280,6 +281,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerRigctldHandlers(socket, ctx);
     registerAudioHandlers(socket, ctx, clientId);
     registerCwHandlers(socket, ctx);
+    registerVoiceKeyerHandlers(socket, ctx);
     registerVideoHandlers(socket, ctx);
     registerSerialHandlers(socket);
     registerHidrawHandlers(socket);
@@ -328,6 +330,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   const releaseSocketResources = (socketId: string, clientId: string, graceMic = false) => {
     // Unkey the rig if this socket was the one holding PTT (#124); fire-and-forget, errors are
     // handled and logged inside.
+    if (ctx.voiceJob?.socketId === socketId) abortVoiceKeyer(ctx);
     void releasePttForSocket(ctx, socketId);
 
     if (ctx.activeCwClientId === socketId) {

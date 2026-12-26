@@ -322,6 +322,14 @@ For radios that support Hamlib's `set_powerstat`/`get_powerstat` (probed once pe
 
 **Linux note:** on radios whose USB Audio interface disappears from the OS entirely when powered off (e.g. the FT-710), see the "Linux: Radio Power Cycling and USB Audio Reconnection" section of `wiki/Audio-and-Video.md` for a PipeWire default-device caveat that can leave backend audio broken after a power cycle until the user manually reassigns PipeWire's default device.
 
+### Operating Tools and TX Macros
+
+`src/components/operating/OperatingTools.tsx` renders under the VFO frequency (both layouts) and reads `OperatingContext`, built by `useOperating` in `App.tsx` so the layouts need no extra props. `StatusBar` (radio state, UTC, park, QSO count, TX) sits in the middle of the header; park and count come from the logbook's `log:state` and are omitted on a server without it.
+
+- **Licence data** (`src/utils/bandPlan.ts`): class bands and power limits are from the Radiocommunications (Amateur Stations) Class Licence 2023, Schedule 2; CW/data/voice segments and FT8/FT4 frequencies from the WIA Band Plan 2026 (guidance only). Only below 30 MHz is assessed. Warnings never block manual TX; the app's power control does not set above the class limit. Settings are per callsign in `localStorage`; "radio max watts" defaults to 20 for Hamlib model 3088 (G90), else 100, and the watts shown are the setting, not a measurement.
+- **Voice keyer** (`server/voiceKeyer.ts`): the browser records and uploads 48 kHz mono PCM (`<dataDir>/voice-clips/<CALLSIGN>/`); the server keys PTT, plays the clip from the outbound audio timer (paced by the clock) and unkeys. Manual PTT, SWR trip, disconnect, power-off, audio stop and Esc end it. Needs backend audio running with the radio's sound card as output.
+- **CW macros** (`server/cwText.ts`, `sendCwText` in `server/cw.ts`): server-timed Morse through the configured keyer method. Hamlib reports no send-Morse for the G90, so radio-side text CW is not used. Untested on real hardware; on Windows the DTR/RTS helper cannot share a COM port that rigctld holds.
+
 ### CM108 GPIO PTT
 
 `pttType: "cm108"` (issue #131) keys simple non-CAT radio interfaces (AllScan, Masters Communications, other CM108/CM119 USB sound-card boards) through a GPIO pin, with `pttFile` (`"auto"`, `/dev/hidrawN`, a Windows HID interface path or `DevSrvsID:N` on macOS) and `pttGpio` (2-4). PTT stays owned by rigctld: `buildRigctldArgs()` in `server/rigctld.ts` emits `-P CM108 -p <pttFile> --set-conf=ptt_bitnum=<gpio-1>`, so `T`/`t`, the SWR guard, CW "CAT PTT" and the WSJTX bridge are unchanged. Non-CAT radios use Hamlib's Dummy rig (1 or 6; `isDummyRig()` lets the serial port stay empty).

@@ -1,4 +1,6 @@
 import net from "net";
+import { abortVoiceKeyer } from "./voiceKeyer.ts";
+import { stopCwText } from "./cw.ts";
 import fs from "fs";
 import path from "path";
 import { Socket } from "socket.io";
@@ -692,6 +694,7 @@ export async function tripSwrProtection(ctx: ServerContext, swr: number): Promis
   // Latch first and synchronously: from here on set-ptt / CW key-down are refused.
   ctx.swrTrip = trip;
   ctx.pttOwnerSocketId = null;
+  abortVoiceKeyer(ctx);
   console.warn(`[${ts()}] [RIG][SWR] SWR ${swr.toFixed(2)} exceeded ${trip.threshold.toFixed(1)} — TX stopped`);
   try {
     const { cwAbortKeying } = await import("./cw.ts");
@@ -1480,6 +1483,9 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       socket.emit("rig-status", ctx.lastStatus);
       return;
     }
+    // A manual PTT press or release takes over from the voice keyer and any CW macro.
+    abortVoiceKeyer(ctx);
+    stopCwText(ctx);
     const pttVal = ptt ? "1" : "0";
     const t0 = Date.now();
     vlogWsjtx(`[wsjtx:ptt] set-ptt received: ptt=${ptt} → sending T ${pttVal} to rigctld`);
