@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MeterBars } from "./TabbedMeterPanel";
+import { DEFAULT_STATUS } from "../constants";
+
+const bar = (id: string) => screen.getByTestId(`meter-bar-${id}`).style.width;
+
+describe("MeterBars", () => {
+  it("leaves the TX meters empty while receiving", () => {
+    render(<MeterBars status={{ ...DEFAULT_STATUS, ptt: false, smeter: 0, swr: 3, powerMeter: 0.5 }} />);
+    expect([bar("power"), bar("swr"), bar("alc")]).toEqual(["0%", "0%", "0%"]);
+    expect(bar("signal")).toBe("47%");
+  });
+
+  it("shows power in the rig's watts and SWR on a 1 to 4 scale", () => {
+    render(<MeterBars status={{ ...DEFAULT_STATUS, ptt: true, swr: 2.5, powerMeter: 0.5, maxWatts: 20 }} />);
+    expect(bar("swr")).toBe("50%");
+    expect(screen.getByText("10W")).toBeTruthy();
+  });
+});

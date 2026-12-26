@@ -224,6 +224,7 @@ export default function App() {
     showSetupModal, setShowSetupModal,
     phoneMeterTab, setPhoneMeterTab,
     activeMeter, setActiveMeter,
+    meterBars, setMeterBars,
     compactControlsPrefs, phoneControlsPrefs,
     compactRfLevelsPrefs, phoneRfLevelsPrefs,
     isCompactVFOCollapsed, setIsCompactVFOCollapsed,
@@ -602,12 +603,13 @@ export default function App() {
     if (isCompact) {
       if (activeMeter === 'swr' && isPtt) visible.push('swr');
       if (activeMeter === 'alc' && isPtt) visible.push('alc');
-      if (activeMeter === 'vdd') visible.push('vdd');
+      if (activeMeter === 'vdd' || meterBars) visible.push('vdd');
     } else {
       if (isPtt) { visible.push('swr', 'alc', 'vdd'); }
+      else if (meterBars) visible.push('vdd');
     }
     socket.emit("set-visible-meters", visible);
-  }, [socket, isCompact, activeMeter, status?.ptt]);
+  }, [socket, isCompact, activeMeter, meterBars, status?.ptt]);
 
   // Tell the server which configurable functions/levels this client shows, so it polls only those
   // (#134). Per-socket on the server, so it is re-sent on every (re)connect.
@@ -1130,6 +1132,8 @@ export default function App() {
             setOutboundMuted={setOutboundMuted}
             handleJoinAudio={handleJoinAudio}
             isPhoneMeterCollapsed={isPhoneMeterCollapsed}
+            meterBars={meterBars}
+            setMeterBars={setMeterBars}
             phoneMeterTab={phoneMeterTab}
             history={history}
             setIsPhoneMeterCollapsed={setIsPhoneMeterCollapsed}
@@ -1304,6 +1308,8 @@ export default function App() {
             handleSetBw={handleSetBw}
             bwDisabled={connected && status?.bandwidth === "0"}
             history={history}
+            meterBars={meterBars}
+            setMeterBars={setMeterBars}
             activeMeter={activeMeter}
             isCompactSMeterCollapsed={isCompactSMeterCollapsed}
             setActiveMeter={setActiveMeter}
