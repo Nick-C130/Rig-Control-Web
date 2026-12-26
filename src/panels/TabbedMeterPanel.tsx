@@ -28,7 +28,7 @@ export function TabbedMeterHeaderContent({
             )}
           >
             {status.ptt
-              ? `${Math.round((status.powerMeter ?? 0) * 100)}W`
+              ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
               : (status.smeter ?? -54) > 0
               ? `S9+${status.smeter}dB`
               : `S${Math.round(((status.smeter ?? -54) + 54) / 6)}`}
@@ -79,7 +79,7 @@ export function TabbedMeterHeaderContent({
               )}
             >
               {status.ptt
-                ? `${Math.round((status.powerMeter ?? 0) * 100)}W`
+                ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
                 : (status.smeter ?? -54) > 0
                 ? `S9+${status.smeter}dB`
                 : `S${Math.round(((status.smeter ?? -54) + 54) / 6)}`}
@@ -117,7 +117,7 @@ interface TooltipLine {
   value: string;
 }
 
-function formatTooltipLines(meterTab: MeterTab, point: any): TooltipLine[] {
+function formatTooltipLines(meterTab: MeterTab, point: any, maxWatts: number): TooltipLine[] {
   if (meterTab === "signal") {
     const rawSmeter = point.smeter ?? -54;
     return [
@@ -125,7 +125,7 @@ function formatTooltipLines(meterTab: MeterTab, point: any): TooltipLine[] {
         label: "SIGNAL",
         value: rawSmeter > 0 ? `S9+${rawSmeter}dB` : `S${Math.round((rawSmeter + 54) / 6)}`,
       },
-      { label: "POWER", value: `${Math.round((point.powerMeter ?? 0) * 100)}W` },
+      { label: "POWER", value: `${Math.round((point.powerMeter ?? 0) * maxWatts)}W` },
     ];
   }
   if (meterTab === "swr") {
@@ -228,7 +228,7 @@ export function MeterHistoryChart({
         )
       : null;
   const hoverPoint = hoverIndex !== null ? history[hoverIndex] : null;
-  const tooltipLines = hoverPoint ? formatTooltipLines(meterTab, hoverPoint) : null;
+  const tooltipLines = hoverPoint ? formatTooltipLines(meterTab, hoverPoint, status.maxWatts ?? 100) : null;
 
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (n === 0 || !containerRef.current) return;

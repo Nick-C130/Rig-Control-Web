@@ -161,6 +161,8 @@ export interface ServerContext {
     dahKey: string;
     straightKey: string;
   };
+  rigMaxWatts: number;
+
   // SWR protection (#128): auto-unkey above `threshold`, then latch (`swrTrip`) until cleared.
   swrProtection: { enabled: boolean; threshold: number };
   swrTrip: SwrTrip | null;
@@ -267,6 +269,8 @@ export interface ServerContext {
     swr: number;
     alc: number;
     powerMeter: number;
+    /** The rig's full-scale transmit power, to turn powerMeter (0..1) into watts. */
+    maxWatts?: number;
     rfpower: number;
     rfLevel: number;
     agc: number;
@@ -516,6 +520,7 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     },
     swrProtection: { enabled: false, threshold: 3.0 },
     swrTrip: null,
+    rigMaxWatts: 100,
     singleSessionPerUser: false,
     headerText: "",
     updateChecksEnabled: true,

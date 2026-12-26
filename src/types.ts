@@ -87,6 +87,7 @@ export interface RigStatus {
   levels?: Record<string, number>;
   alc: number;
   powerMeter: number;
+  maxWatts?: number;
   vdd: number;
   powerState: 'on' | 'off' | 'unknown';
   powerPending: boolean;

@@ -14,7 +14,7 @@ import { cwAbortKeying } from "./cw.ts";
 import { listSerialPorts } from "./serial.ts";
 import { evaluateSwrTrip, advanceTuneWindow, openTuneWindow } from "./swrProtection.ts";
 import {
-  parseRigExtraCapabilities,
+  parseRigExtraCapabilities, parseMaxTxWatts,
   supportedLevelNames,
   parseWatchedControls,
   unionWatched,
@@ -277,6 +277,7 @@ async function probeDumpCaps(ctx: ServerContext): Promise<string> {
 export function parseDumpCapsIntoContext(dump: string, ctx: ServerContext): void {
   const lines = dump.split('\n');
   ctx.rigExtraCaps = parseRigExtraCapabilities(lines);
+  ctx.rigMaxWatts = parseMaxTxWatts(lines);
 
   const preampLine = lines.find(l => l.trim().startsWith('Preamp:'));
   ctx.rigctldSettings.preampCapabilities = preampLine
@@ -1047,6 +1048,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
       swr: parseFloat(swr),
       alc: parseFloat(alc),
       powerMeter: parseFloat(powerMeter),
+      maxWatts: ctx.rigMaxWatts,
       rfpower,
       rfLevel: rflevel,
       agc,
