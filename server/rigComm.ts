@@ -1,5 +1,7 @@
 import net from "net";
 import { abortVoiceKeyer } from "./voiceKeyer.ts";
+import type { AuthenticatedSocket } from "./authTypes.ts";
+import { rearAudioSwitch, restoreMicMode, setRigMode } from "./rearAudio.ts";
 import { stopCwText } from "./cw.ts";
 import fs from "fs";
 import path from "path";
@@ -697,6 +699,7 @@ export async function tripSwrProtection(ctx: ServerContext, swr: number): Promis
   ctx.swrTrip = trip;
   ctx.pttOwnerSocketId = null;
   abortVoiceKeyer(ctx);
+  void restoreMicMode(ctx);
   console.warn(`[${ts()}] [RIG][SWR] SWR ${swr.toFixed(2)} exceeded ${trip.threshold.toFixed(1)} — TX stopped`);
   try {
     const { cwAbortKeying } = await import("./cw.ts");
@@ -1352,6 +1355,7 @@ export async function releasePttForSocket(ctx: ServerContext, socketId: string):
     if (confirmedPtt) vlog("[RIG][PTT] WARNING: rig still reports PTT active after disconnect release");
     ctx.lastStatus = { ...ctx.lastStatus, ptt: confirmedPtt };
     ctx.io.emit("rig-status", ctx.lastStatus);
+    await restoreMicMode(ctx);
   } catch (err) {
     vlog(`[RIG][PTT] Disconnect release FAILED: ${err}`);
   }
@@ -1575,7 +1579,7 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     }
   });
 
-  socket.on("set-ptt", async (ptt) => {
+  const setPtt = async (ptt: unknown) => {
     // SWR protection tripped (#128): refuse to key until cleared. Releasing is always allowed.
     if (ptt && ctx.swrTrip) {
       socket.emit("rig-op-error", "TX blocked: SWR protection tripped. Clear the alert to transmit.");
@@ -1585,12 +1589,29 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     // A manual PTT press or release takes over from the voice keyer and any CW macro.
     abortVoiceKeyer(ctx);
     stopCwText(ctx);
+    // Waiters resume in arrival order, so a quick press and release can't swap.
+    if (ctx.voiceRestore) await ctx.voiceRestore;
+    if (ptt && ctx.swrTrip) return;
     const pttVal = ptt ? "1" : "0";
     const t0 = Date.now();
     vlogWsjtx(`[wsjtx:ptt] set-ptt received: ptt=${ptt} → sending T ${pttVal} to rigctld`);
     // Claim ownership before the rig round trip so a disconnect mid-command still unkeys (#124).
     if (ptt) ctx.pttOwnerSocketId = socket.id;
     try {
+      // Browser mic: a G90 in USB/LSB would take audio from its mic jack, not the DigiRig.
+      const computerMic = ctx.audioStatus === "playing" && ctx.activeMicClientId === (socket as unknown as AuthenticatedSocket).clientId;
+      const change = ptt && computerMic && !ctx.lastStatus.ptt ? rearAudioSwitch(ctx) : null;
+      if (change) {
+        ctx.micModeSwitch = change;
+        const mode = await setRigMode(ctx, change.to);
+        // The socket may have gone, or SWR tripped, while the mode was changing.
+        if (mode !== change.to || ctx.pttOwnerSocketId !== socket.id || ctx.swrTrip) {
+          ctx.pttOwnerSocketId = null;
+          await restoreMicMode(ctx);
+          if (mode !== change.to) socket.emit("rig-op-error", "Could not switch the radio to data mode (U-D/L-D) for the computer mic.");
+          return;
+        }
+      }
       await sendToRig(ctx, `T ${pttVal}`, true, true);
       vlogWsjtx(`[wsjtx:ptt] T ${pttVal} accepted by rigctld (${Date.now() - t0}ms)`);
       const confirmedPtt = (await sendToRig(ctx, "t", true, true)) === "1";
@@ -1602,10 +1623,15 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       else if (!confirmedPtt) clearTxTimeout(ctx);
       ctx.lastStatus = { ...ctx.lastStatus, ptt: confirmedPtt };
       ctx.io.emit("rig-status", ctx.lastStatus);
+      if (!confirmedPtt) await restoreMicMode(ctx);
     } catch (err) {
       vlogWsjtx(`[wsjtx:ptt] FAILED: ${err} (${Date.now() - t0}ms)`);
       socket.emit("rig-error", "Failed to set PTT");
     }
+  };
+
+  socket.on("set-ptt", (ptt) => {
+    return ctx.pttChain = ctx.pttChain.then(() => setPtt(ptt)).catch((err) => console.error("[RIG] set-ptt failed:", err));
   });
 
   socket.on("set-power", async ({ state }: { state: boolean }) => {

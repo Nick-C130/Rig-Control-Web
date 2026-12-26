@@ -23,6 +23,8 @@ function makeCtx(overrides: Partial<ServerContext> = {}): ServerContext {
     audioOutputProcess: {},
     swrTrip: null,
     voiceJob: null,
+    voiceRestore: null,
+    rigctldSettings: { rigNumber: "1" },
     pttOwnerSocketId: null,
     outboundJitterBuffer: [],
     lastStatus: { mode: "USB", ptt: false, powerState: "on" },
@@ -67,6 +69,48 @@ describe("voice keyer", () => {
     }
     expect(await playClip(makeCtx(), "s1", dir, 3)).toMatch(/Nothing recorded/);
     expect(commands).toEqual([]);
+  });
+
+  /** A G90 whose reported mode follows M commands. */
+  function makeG90(mode: string): ServerContext {
+    let current = mode;
+    return makeCtx({
+      rigctldSettings: { rigNumber: "3088" },
+      lastStatus: { mode, ptt: false, powerState: "on" },
+      sendToRig: vi.fn(async (cmd: string) => {
+        commands.push(cmd);
+        if (cmd.startsWith("M ")) current = cmd.split(" ")[1];
+        return cmd === "t" ? "1" : cmd === "m" ? `${current}\n2400` : "";
+      }),
+    } as unknown as Partial<ServerContext>);
+  }
+
+  it("uses U-D/L-D on a G90 for the clip and restores the sideband afterwards", async () => {
+    for (const [mode, data] of [["USB", "PKTUSB"], ["LSB", "PKTLSB"]]) {
+      commands = [];
+      const ctx = makeG90(mode);
+      expect(await playClip(ctx, "s1", dir, 0)).toBeNull();
+      expect(commands).toEqual([`M ${data} -1`, "m", "T 1", "t"]);
+      await stopVoiceKeyer(ctx);
+      await ctx.voiceRestore;
+      expect(commands).toContain(`M ${mode} -1`);
+      expect(commands.indexOf("T 0")).toBeLessThan(commands.indexOf(`M ${mode} -1`));
+      expect(ctx.lastStatus.mode).toBe(mode);
+    }
+  });
+
+  it("does not key a G90 stopped while still switching mode", async () => {
+    const ctx = makeG90("USB");
+    const send = ctx.sendToRig;
+    ctx.sendToRig = vi.fn(async (cmd: string) => {
+      const reply = await send(cmd, true, true);
+      if (cmd === "M PKTUSB -1") void stopVoiceKeyer(ctx);
+      return reply;
+    }) as ServerContext["sendToRig"];
+    await playClip(ctx, "s1", dir, 0);
+    await ctx.voiceRestore;
+    expect(commands).not.toContain("T 1");
+    expect(ctx.lastStatus.mode).toBe("USB");
   });
 
   it("unkeys when stopped while still keying", async () => {
