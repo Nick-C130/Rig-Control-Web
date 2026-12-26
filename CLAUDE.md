@@ -72,6 +72,20 @@ Backend: `server.ts` orchestrates the modules in `server/`; `ServerContext` (`se
 - `radios.json` is read-only; do not modify it. `settings.json` is auto-created and gitignored.
 - The Electron app serves the built `dist/`, so run `npm run build` after frontend changes.
 
+## Power Use
+
+The app is meant to run all day on a laptop battery, so nothing should wake the CPU or GPU when there is no new work.
+
+- **No idle `requestAnimationFrame` loops.** `SpectrumHamlibPanel` draws only when `spectrum-data` arrives; `SpectrumAudioPanel` runs on a timer at about 15 frames a second ("Live") and checks twice a second when there is no audio.
+- **Spectrum frames are capped at 10 a second** in all three sources (`server/spectrumThrottle.ts`), before decoding, parsing or FFT where possible.
+- **Short timers stop when idle.** The browser CW keyer's 4 ms tick runs only while an element is being sent or a paddle is held.
+- **AudioWorklet messages are batched** (`CaptureProcessor` posts 960 samples, not each 128-sample quantum).
+- **No looping CSS animations** on anything that stays on screen; spinners for short operations are fine.
+- Electron sets `force_low_power_gpu`.
+- **Inbound audio uses 40 ms Opus packets** (`INBOUND_FRAME_SAMPLES`), with capture `framesPerBuffer` matching it and playback at 960. The browser's receive `AudioContext` uses `latencyHint: 'playback'`. Both trade some delay for fewer wake-ups.
+- **Video and the Spectrum Scope are off by default:** both panels start collapsed, and the camera never starts on its own (`videoAutoStart` is still saved by the server but no client acts on it).
+- **Where the floor is** (Linux only, headless Chromium, PulseAudio null sink, percent of one core, browser + server, about ±0.8 between runs): listening costs 9.6% and joined but muted 5.8% (16% listening before this work). A minimal page plus Node server doing the same audio job costs about 8.7%: capture 1.6, encode 0.6, socket 3.1, decode 0.5, browser output 1.6, server silent playback 1.1. Ten times less than 16% is 1.6%, which capture alone uses. Capture, encode, decode and output come to 3.3-4.3% before any socket cost, so this audio path cannot do better than about 5x while listening. What is left to cut when muted is roughly capture, output, silent playback and the open mic.
+
 ## Topic files
 
 Claude Code loads each file when you read or edit a file it covers. Read it yourself before planning work in that area, or if you edit files by shell command. Put new detail in the matching topic file, not here.

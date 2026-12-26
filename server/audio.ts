@@ -73,6 +73,23 @@ export function sanitizeAudioSettingsUpdate(
   return result;
 }
 
+// One inbound (radio -> browser) Opus packet, in samples at 48 kHz: 40 ms. Twice the 20 ms packet
+// means half as many encodes, sends, decodes and wake-ups on both ends, for 20 ms more delay.
+export const INBOUND_FRAME_SAMPLES = 1920;
+
+// Clients that have said they have no use for inbound audio right now.
+const NO_INBOUND_ROOM = "no-inbound";
+
+// True if any signed-in client would receive inbound audio. A client counts until it opts out.
+export function hasInboundListener(ctx: ServerContext): boolean {
+  const rooms = ctx.io.sockets.adapter.rooms;
+  const optedOut = rooms.get(NO_INBOUND_ROOM);
+  for (const id of rooms.get("authenticated") ?? []) {
+    if (!optedOut?.has(id)) return true;
+  }
+  return false;
+}
+
 // Accumulates incoming PCM chunks into fixed-size frames using a preallocated append buffer
 // instead of Buffer.concat per chunk — this fires continuously on a hot, long-running
 // real-time audio path, where a fresh allocation+copy per callback is avoidable GC pressure.
@@ -266,9 +283,11 @@ export function buildCaptureOptions(portAudio: any, deviceId: number) {
     sampleRate: 48000,
     deviceId,
     closeOnError: false,
-    framesPerBuffer: 0,
+    // One inbound Opus packet per callback. 0 (PortAudio's choice) gave 2-3 ms periods on real
+    // hardware: hundreds of wake-ups a second for audio that is only sent every 40 ms.
+    framesPerBuffer: INBOUND_FRAME_SAMPLES,
     maxQueue: 10,
-    highwaterMark: 256,
+    highwaterMark: INBOUND_FRAME_SAMPLES * 2,
   };
 }
 
@@ -279,7 +298,7 @@ export function buildPlaybackOptions(portAudio: any, deviceId: number) {
     sampleRate: 48000,
     deviceId,
     closeOnError: false,
-    framesPerBuffer: 0,
+    framesPerBuffer: 960,
     maxQueue: 20,
   };
 }
@@ -413,6 +432,9 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
   try {
     ctx.opusEncoder = new ctx.libopus.OpusEncoder(48000, 1);
     ctx.opusDecoder = new ctx.libopus.OpusEncoder(48000, 1);
+    // OPUS_SET_COMPLEXITY (4010) = 5: under half the encode CPU of the default, and no worse
+    // on tone, keyed-tone and voice-like test signals at the same bitrate.
+    ctx.opusEncoder.applyEncoderCTL(4010, 5);
     vlog("[AUDIO] Opus encoder/decoder initialized at 48000Hz Mono.");
   } catch (err) {
     console.error("[AUDIO] Failed to initialize Opus:", err);
@@ -427,7 +449,7 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
       });
       const inputStream = ctx.audioInputProcess;
 
-      const FRAME_SIZE_BYTES = 960 * 2;
+      const FRAME_SIZE_BYTES = INBOUND_FRAME_SAMPLES * 2;
       const pcmAccumulator = new PcmFrameAccumulator(FRAME_SIZE_BYTES);
       let inboundSentCount = 0;
       let inboundLastLogMs = Date.now();
@@ -435,10 +457,11 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
       ctx.audioInputProcess.on('data', (data: Buffer) => {
         try {
           if ((ctx.activeMicClientId || ctx.voiceJob) && ctx.lastStatus.ptt && !CW_MODES.has(ctx.lastStatus.mode)) return;
+          if (!hasInboundListener(ctx)) return;
           pcmAccumulator.push(data, (frame) => {
             try {
               const encodedPacket = ctx.opusEncoder.encode(frame);
-              ctx.io.to("authenticated").emit("audio-inbound", encodedPacket);
+              ctx.io.to("authenticated").except(NO_INBOUND_ROOM).emit("audio-inbound", encodedPacket);
               inboundSentCount++;
               const nowMs = Date.now();
               if (nowMs - inboundLastLogMs >= 5000) {
@@ -607,6 +630,11 @@ export function registerAudioHandlers(socket: Socket, ctx: ServerContext, client
     } else if (action === "stop") {
       await stopAudio(ctx);
     }
+  });
+
+  socket.on("set-inbound-wanted", (wanted: unknown) => {
+    if (wanted === false) socket.join(NO_INBOUND_ROOM);
+    else socket.leave(NO_INBOUND_ROOM);
   });
 
   socket.on("mic-unmute-request", () => {

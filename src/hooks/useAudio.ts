@@ -212,6 +212,27 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     return () => window.removeEventListener('click', resumeAudio);
   }, []);
 
+  // Tell the server whether inbound audio is of any use here, so it can skip encoding and
+  // sending when no client wants it (battery). Sent only when the answer changes.
+  const sentInboundWantedRef = useRef<boolean | null>(null);
+  const reportInboundWanted = useCallback(() => {
+    const wanted = localAudioReadyRef.current && audioSettingsRef.current.inboundEnabled &&
+      (!inboundMutedRef.current || !!cwDecodeEnabledRef.current || !!ft8DecodeEnabledRef.current ||
+        !!waterfallActiveRef.current || !!wsjtxStreamDestRef.current);
+    if (!socketRef.current || wanted === sentInboundWantedRef.current) return;
+    sentInboundWantedRef.current = wanted;
+    socketRef.current.emit("set-inbound-wanted", wanted);
+  }, []);
+  // The inputs include refs owned elsewhere, so check after every render.
+  useEffect(() => { reportInboundWanted(); });
+  // A new sign-in or reconnect starts from "wanted" on the server, so report again.
+  useEffect(() => {
+    if (!socket) return;
+    const resend = () => { sentInboundWantedRef.current = null; reportInboundWanted(); };
+    socket.on("settings-data", resend);
+    return () => { socket.off("settings-data", resend); };
+  }, [socket, reportInboundWanted]);
+
   // audio-inbound socket handler
   useEffect(() => {
     if (!socket) return;
@@ -412,7 +433,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
 
       audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({
         sampleRate: 48000,
-        latencyHint: 'interactive'
+        // Larger output buffers, so the audio thread wakes less often (battery). The CW
+        // sidetone has its own low-latency context.
+        latencyHint: 'playback'
       });
       const ctx = audioContextRef.current;
       vlog(`[AUDIO-DIAG] AudioContext actual sampleRate=${ctx.sampleRate} (requested 48000)`);
@@ -474,6 +497,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
               const streamDest = ctx.createMediaStreamDestination();
               analyserNode.connect(streamDest);
               wsjtxStreamDestRef.current = streamDest;
+              reportInboundWanted();
               vlogWsjtx("MediaStreamDestination created and connected to analyserNode");
 
               const audioEl = new Audio();
@@ -651,6 +675,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       wsjtxAudioRef.current = null;
     }
     wsjtxStreamDestRef.current = null;
+    reportInboundWanted();
 
     if (!deviceId || !ctx || !analyser) {
       vlogWsjtx("WSJTX output disabled (no device selected or no audio context)");
@@ -661,6 +686,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       const streamDest = ctx.createMediaStreamDestination();
       analyser.connect(streamDest);
       wsjtxStreamDestRef.current = streamDest;
+      reportInboundWanted();
       vlogWsjtx("MediaStreamDestination created and connected");
 
       const audioEl = new Audio();
@@ -704,7 +730,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       if (!audioContextRef.current) {
         audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({
           sampleRate: 48000,
-          latencyHint: 'interactive'
+          // Larger output buffers, so the audio thread wakes less often (battery). The CW
+          // sidetone has its own low-latency context.
+          latencyHint: 'playback'
         });
       }
       const ctx = audioContextRef.current;

@@ -11,10 +11,9 @@ const MAX_DECODER_REINIT_ATTEMPTS = 5;
 
 interface UseVideoStreamOptions {
   socket: Socket | null;
-  settingsLoaded: boolean;
 }
 
-export function useVideoStream({ socket, settingsLoaded }: UseVideoStreamOptions) {
+export function useVideoStream({ socket }: UseVideoStreamOptions) {
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoStatus, setVideoStatus] = useState<"streaming" | "stopped">("stopped");
   const [videoSettings, setVideoSettings] = useState({
@@ -23,7 +22,6 @@ export function useVideoStream({ socket, settingsLoaded }: UseVideoStreamOptions
     videoHeight: 480,
     framerate: ""
   });
-  const [videoAutoStart, setVideoAutoStart] = useState(false);
   const [videoDevices, setVideoDevices] = useState<{ id: string; label: string }[]>([]);
   const [isVideoSettingsOpen, setIsVideoSettingsOpen] = useState(false);
   const [resolutionDraft, setResolutionDraft] = useState({ width: "640", height: "480" });
@@ -247,21 +245,8 @@ export function useVideoStream({ socket, settingsLoaded }: UseVideoStreamOptions
     }
   }, [videoStatus, isElectronSource]);
 
-  // Auto-start video capture on Electron source after settings load
-  useEffect(() => {
-    if (
-      isElectronSource &&
-      settingsLoaded &&
-      videoAutoStart &&
-      videoSettings.device &&
-      videoSettings.framerate &&
-      videoSettings.videoWidth > 0 &&
-      videoSettings.videoHeight > 0
-    ) {
-      startVideoCapture();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsLoaded]);
+  // The camera is never started automatically: capture and H.264 encoding run the whole time
+  // they are on, so the user starts video when they want it (battery).
 
   useEffect(() => {
     if (!socket) return;
@@ -278,9 +263,6 @@ export function useVideoStream({ socket, settingsLoaded }: UseVideoStreamOptions
         const draft = { width: String(vs.videoWidth || 640), height: String(vs.videoHeight || 480) };
         setResolutionDraft(draft);
         resolutionDraftRef.current = draft;
-      }
-      if (data.videoAutoStart !== undefined) {
-        setVideoAutoStart(data.videoAutoStart);
       }
     };
 
@@ -395,7 +377,6 @@ export function useVideoStream({ socket, settingsLoaded }: UseVideoStreamOptions
     videoError, setVideoError,
     videoStatus,
     videoSettings, setVideoSettings,
-    videoAutoStart,
     videoDevices,
     isElectronSource,
     isVideoSettingsOpen, setIsVideoSettingsOpen,

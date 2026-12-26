@@ -90,6 +90,8 @@ test.describe('SpectrumHamlibPanel via synthetic UDP', () => {
     const panel = page.locator(
       'xpath=//span[normalize-space(text())="Spectrum Scope"]/ancestor::div[contains(@class,"rounded-xl")][1]',
     );
+    // The panel starts collapsed (battery); open it.
+    await panel.getByTitle('Expand').click();
     const spectrumCanvas = panel.locator('canvas').first();
     await expect(spectrumCanvas).toBeVisible();
 
@@ -106,6 +108,8 @@ test.describe('SpectrumHamlibPanel via synthetic UDP', () => {
       expect(await canvasFingerprint(spectrumCanvas)).not.toBe(baseline);
     }).toPass({ timeout: 5000 });
     const afterQuiet = await canvasFingerprint(spectrumCanvas);
+    // The server passes at most one frame per 100 ms (battery), so don't send the next one sooner.
+    await page.waitForTimeout(150);
 
     await sendSyntheticSpectrumPacket({
       multicastAddr: MULTICAST_ADDR,

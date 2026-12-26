@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isAudioSettingsChangeAllowed, isControlAudioActionAllowed, sanitizeAudioSettingsUpdate, PcmFrameAccumulator, buildCaptureOptions, buildPlaybackOptions, handleCaptureClosed, resetCaptureRestartBudget, StatusFlagMonitor } from './audio.ts';
+import { isAudioSettingsChangeAllowed, isControlAudioActionAllowed, sanitizeAudioSettingsUpdate, PcmFrameAccumulator, buildCaptureOptions, buildPlaybackOptions, handleCaptureClosed, resetCaptureRestartBudget, StatusFlagMonitor, hasInboundListener } from './audio.ts';
 import { vi } from 'vitest';
 
 describe('isAudioSettingsChangeAllowed', () => {
@@ -163,11 +163,11 @@ describe('stream option builders (#126)', () => {
     const inOpts = buildCaptureOptions(pa, 3);
     expect(inOpts.deviceId).toBe(3);
     expect(inOpts.closeOnError).toBe(false);
-    expect(inOpts.framesPerBuffer).toBe(0);
+    expect(inOpts.framesPerBuffer).toBe(1920);
     const outOpts = buildPlaybackOptions(pa, 4);
     expect(outOpts.deviceId).toBe(4);
     expect(outOpts.closeOnError).toBe(false);
-    expect(outOpts.framesPerBuffer).toBe(0);
+    expect(outOpts.framesPerBuffer).toBe(960);
   });
 
   it('does not accept a buffer-size key in audio settings updates', () => {
@@ -243,5 +243,18 @@ describe('StatusFlagMonitor (#126)', () => {
     const m = new StatusFlagMonitor(3, 1000);
     [0, 100, 200].forEach((t) => expect(m.record(t)).toBe(false));
     [1500, 1600, 1700].forEach((t) => expect(m.record(t)).toBe(false));
+  });
+});
+
+describe('hasInboundListener', () => {
+  const ctxWith = (rooms: Record<string, string[]>) => ({
+    io: { sockets: { adapter: { rooms: new Map(Object.entries(rooms).map(([k, v]) => [k, new Set(v)])) } } },
+  }) as any;
+
+  it('is true only while some signed-in client has not opted out', () => {
+    expect(hasInboundListener(ctxWith({}))).toBe(false);
+    expect(hasInboundListener(ctxWith({ authenticated: ['a'] }))).toBe(true);
+    expect(hasInboundListener(ctxWith({ authenticated: ['a'], 'no-inbound': ['a'] }))).toBe(false);
+    expect(hasInboundListener(ctxWith({ authenticated: ['a', 'b'], 'no-inbound': ['a'] }))).toBe(true);
   });
 });
