@@ -17,6 +17,8 @@ export interface PotaSpot {
 }
 
 export interface SotaSpot {
+  latitude?: number;
+  longitude?: number;
   id: number;
   activatorCallsign: string;
   frequency: string;

@@ -20,7 +20,7 @@ const FEEDS = [
   },
   {
     name: 'SOTA',
-    url: 'https://api2.sota.org.uk/api/spots/-1/all',
+    url: '/api/spots/sota',
     fields: ['activatorCallsign', 'timeStamp', 'id', 'frequency', 'mode'],
   },
   {
@@ -43,7 +43,7 @@ async function expectTabRendered(page: Page, name: string) {
 test.describe('live POTA/SOTA/WWFF feeds (pre-release)', () => {
   test('all three real APIs answer 200 with the shape the app parses, and the panel renders them', async ({ page }) => {
     const responses = FEEDS.map((feed) =>
-      page.waitForResponse((r) => r.url() === feed.url, { timeout: FEED_TIMEOUT_MS }),
+      page.waitForResponse((r) => r.url().endsWith(feed.url), { timeout: FEED_TIMEOUT_MS }),
     );
     await page.goto('/');
 
