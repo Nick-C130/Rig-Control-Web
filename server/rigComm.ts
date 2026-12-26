@@ -1732,6 +1732,7 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     }
     try {
       await sendToRig(ctx, `G ${op}`, true, true);
+      if (op === "TUNE") ctx.pendingQuickPolls.add("tuner");
       const frequency = await sendToRig(ctx, "f", true, true);
       const modeBw = await sendToRig(ctx, "m", true, true);
       const [rigMode, bandwidth] = modeBw.split("\n");

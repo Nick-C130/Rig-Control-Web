@@ -136,7 +136,7 @@ test.describe('ControlsPanel against a real rigctld Dummy backend', () => {
     await disconnectFromDummy(page);
   });
 
-  test('Tune-when-off: reflects optimistic isTuning state, but RIG_OP_TUNE is a confirmed no-op in Dummy', async ({ page }) => {
+  test('Tune: reflects optimistic isTuning state, but RIG_OP_TUNE is a confirmed no-op in Dummy', async ({ page }) => {
     await page.goto('/');
     await connectToDummy(page, dummy);
 
@@ -158,46 +158,19 @@ test.describe('ControlsPanel against a real rigctld Dummy backend', () => {
     await disconnectFromDummy(page);
   });
 
-  test('Tune-when-on: real set-func TUNER false round trip, seeded via the console panel', async ({ page }) => {
-    // Above the default 30s test timeout: the wait below for the slow poll
-    // cycle can alone take up to ~25s (see comment there).
-    test.setTimeout(45_000);
-
+  test('ATU button switches the tuner on and off without keying', async ({ page }) => {
     await page.goto('/');
     await connectToDummy(page, dummy);
 
-    // RIG_OP_TUNE never turns TUNER on organically in Dummy (see the
-    // Tune-when-off test), so this path is unreachable through UI-only
-    // interaction. Seed status.tuner = true directly via a raw command,
-    // the same way a real user could through the Command Console.
-    const input = page.getByTestId('console-command-input');
-    const send = page.getByTestId('console-send-button');
-    await input.fill('U TUNER 1');
-    await send.click();
-    await expect(page.getByTestId('console-log-entry').first()).toContainText('set_func');
-
-    // Wait for the next 2s poll to pick up status.tuner: true and flip the
-    // Tune button into its "tuned" (green) visual state.
-    // Long timeout, confirmed necessary (not just generous padding): per
-    // server/rigComm.ts, "tuner" is only re-read on the *slow* poll cycle
-    // (every 10th cycle, isSlowPoll = pollCycleCount % 10 === 0) or when
-    // set-func's handler adds 'tuner' to ctx.pendingQuickPolls for a fast
-    // follow-up poll. Seeding via a raw console command bypasses set-func
-    // entirely, so nothing schedules a quick poll — the only path to
-    // status.tuner picking up the change is the next slow poll, up to
-    // 10 * ctx.pollRate (default 2000ms) = ~20s away in the worst case.
-    const tune = page.getByTestId('controls-tune-button');
-    await expect(tune).toHaveClass(/bg-emerald-500\/10/, { timeout: 25_000 });
-
-    // Now the real round trip: ControlsPanel's own logic
-    // (status.tuner ? handleSetFunc("TUNER", false) : handleVfoOp("TUNE"))
-    // takes the turn-off branch, which Dummy does implement statefully
-    // (confirmed live: +U TUNER 1 -> +u TUNER reads back 1). This one goes
-    // through set-func, so it gets a fast pendingQuickPolls follow-up —
-    // no need for the same long timeout.
-    await tune.click();
-    await expect(tune).not.toHaveClass(/bg-emerald-500\/10/, { timeout: 10_000 });
+    const atu = page.getByTestId('controls-atu-button');
+    await expect(atu).toHaveAttribute('aria-pressed', 'false');
+    await atu.click();
+    await expect(atu).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('controls-ptt-button')).not.toHaveClass(/border-red-500/);
+    await atu.click();
+    await expect(atu).toHaveAttribute('aria-pressed', 'false');
 
     await disconnectFromDummy(page);
   });
+
 });

@@ -52,20 +52,20 @@ describe("ControlsPanel", () => {
   it("renders exactly the original compact buttons, in order, by default", () => {
     render(<ControlsPanel {...props()} />);
     expect(ids()).toEqual([
-      "controls-power-indicator", "controls-ptt-button", "controls-tune-button",
+      "controls-power-indicator", "controls-ptt-button", "controls-tune-button", "controls-atu-button",
       "controls-attenuator-button", "controls-preamp-button", "controls-nb-button",
       "controls-anf-button", "controls-agc-button", "controls-nr-button",
     ]);
   });
 
-  it("renders the original phone buttons in two rows of four, without PTT", () => {
+  it("renders the default phone buttons in rows of four, without PTT", () => {
     const { container } = render(<ControlsPanel {...props({ variant: "phone" })} />);
     expect(ids()).toEqual([
-      "controls-power-indicator", "controls-tune-button", "controls-attenuator-button", "controls-preamp-button",
+      "controls-power-indicator", "controls-tune-button", "controls-atu-button", "controls-attenuator-button", "controls-preamp-button",
       "controls-nb-button", "controls-agc-button", "controls-anf-button", "controls-nr-button",
     ]);
     const rows = container.querySelectorAll(".grid-cols-4");
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(within(rows[0] as HTMLElement).getAllByRole("button")).toHaveLength(4);
   });
 

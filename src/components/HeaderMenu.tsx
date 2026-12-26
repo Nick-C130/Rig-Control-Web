@@ -4,7 +4,6 @@ import { cn } from "../utils";
 import UiScaleControl, { type UiScaleControlProps } from "./UiScaleControl";
 
 export interface HeaderMenuProps {
-  variant: "collapsed" | "expanded";
   uiConnected: boolean;
   onToggleConnect: () => void;
   rigctldRunning: boolean;
@@ -29,9 +28,8 @@ export interface HeaderMenuProps {
 // #61) has no room for a 6th icon at any realistic width (measured: the icon
 // cluster's trailing margin stays ~21px from 360px up, while a 6th icon needs
 // ~40px); Compact (issue #132) got too cluttered. So every action besides the
-// collapse/expand chevron lives here instead of inline.
+// logo and status bar lives here instead of inline.
 function HeaderMenu({
-  variant,
   uiConnected,
   onToggleConnect,
   rigctldRunning,
@@ -74,11 +72,6 @@ function HeaderMenu({
   // without opening the menu.
   const statusOk = uiConnected && rigctldRunning;
 
-  const triggerClass = variant === "collapsed"
-    ? "p-1 rounded transition-all flex-shrink-0"
-    : "p-1.5 sm:p-2 bg-app border border-line rounded-lg transition-all flex-shrink-0";
-  const iconSize = variant === "collapsed" ? 14 : 18;
-
   const rowClass = (active: boolean, danger?: boolean) => cn(
     "w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-all",
     active
@@ -92,10 +85,10 @@ function HeaderMenu({
     <div ref={containerRef} className="relative flex-shrink-0">
       <button
         onClick={() => setIsOpen((v) => !v)}
-        className={cn(triggerClass, statusOk ? "text-emerald-500 hover:bg-emerald-500/10" : "text-red-500 hover:bg-red-500/10")}
+        className={cn("p-1 rounded transition-all flex-shrink-0", statusOk ? "text-emerald-500 hover:bg-emerald-500/10" : "text-red-500 hover:bg-red-500/10")}
         title="Menu"
       >
-        <Menu size={iconSize} />
+        <Menu size={14} />
       </button>
       {isOpen && (
         <div className="absolute right-0 top-full mt-1 w-56 bg-panel border border-line rounded-lg shadow-2xl py-1 z-50">
