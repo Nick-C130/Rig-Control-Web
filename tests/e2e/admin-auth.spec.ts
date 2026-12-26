@@ -110,7 +110,8 @@ test.describe.serial('Admin / Auth e2e flows', () => {
     const row = userRow(page, SCRATCH_CALLSIGN);
     await row.getByRole('button', { name: 'Reset PW', exact: true }).click();
     await page.getByPlaceholder('New password (min 8 chars)').fill(SCRATCH_RESET_PASSWORD);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    // Scoped to the reset form: the main screen behind the modal has other "Save" buttons.
+    await page.getByPlaceholder('New password (min 8 chars)').locator('..').getByRole('button', { name: 'Save', exact: true }).click();
     await expect(row).toContainText('pw reset');
 
     // The default `page` fixture carries ADMIN's token in localStorage
