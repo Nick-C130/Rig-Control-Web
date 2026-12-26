@@ -67,6 +67,7 @@ export type PanelType =
   | 'spots_combo'
   | 'solar'
   | 'mufmap'
+  | 'propagation'
   | 'spectrum_hamlib'
   | 'spectrum_audio'
   | 'logbook';
@@ -121,6 +122,7 @@ export const PANEL_LABELS: Record<PanelType, string> = {
   spots_combo: 'All Spots',
   solar: 'Solar Conditions',
   mufmap: 'MUF Map',
+  propagation: 'Propagation',
   spectrum_hamlib: 'Spectrum Scope',
   spectrum_audio: 'Audio Waterfall',
   logbook: 'Logbook',

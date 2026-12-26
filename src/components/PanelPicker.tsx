@@ -24,6 +24,7 @@ const PANEL_ORDER: PanelType[] = [
   "solar",
   "mufmap",
   "logbook",
+  "propagation",
 ];
 
 interface PanelPickerProps {
