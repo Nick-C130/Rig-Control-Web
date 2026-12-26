@@ -113,6 +113,8 @@ export interface PhoneLayoutProps {
 
   // Meters
   isPhoneMeterCollapsed: boolean;
+  meterBars: boolean;
+  setMeterBars: (bars: boolean) => void;
   phoneMeterTab: "signal" | "swr" | "alc";
   history: any[];
   setIsPhoneMeterCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
@@ -356,6 +358,8 @@ function PhoneLayout({
   setOutboundMuted,
   handleJoinAudio,
   isPhoneMeterCollapsed,
+  meterBars,
+  setMeterBars,
   phoneMeterTab,
   history,
   setIsPhoneMeterCollapsed,
@@ -665,6 +669,8 @@ function PhoneLayout({
                 status={status}
                 meterTab={phoneMeterTab}
                 setMeterTab={setPhoneMeterTab}
+                bars={meterBars}
+                onToggleBars={() => setMeterBars(!meterBars)}
               />
             }
             bodyClassName="p-3"
@@ -674,6 +680,7 @@ function PhoneLayout({
               status={status}
               history={history}
               meterTab={phoneMeterTab}
+              bars={meterBars}
             />
           </PanelChrome>
         );

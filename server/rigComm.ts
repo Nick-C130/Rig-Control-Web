@@ -889,6 +889,24 @@ export async function readG90Power(ctx: ServerContext): Promise<string | null> {
   }
 }
 
+const SMETER_JUMP_DB = 20;
+
+/**
+ * Reads the S meter, confirming a sudden jump above S9 with a second read and keeping the lower of
+ * the two. A garbled byte from the radio (seen on G90 meters) decodes as a huge one-off value.
+ */
+export async function readSMeter(read: (cmd: string) => Promise<string>, previous: number): Promise<string> {
+  try {
+    const first = await read("l STRENGTH");
+    const value = parseFloat(first);
+    if (!(value > 0 && value > previous + SMETER_JUMP_DB)) return first;
+    const second = await read("l STRENGTH");
+    return parseFloat(second) < value ? second : first;
+  } catch {
+    return String(previous);
+  }
+}
+
 async function pollRig(ctx: ServerContext): Promise<void> {
   if (ctx.powerState === 'off') {
     // A set-power(true) request runs its own dedicated get_powerstat confirmation loop against
@@ -940,8 +958,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     const ptt = await sendToRig(ctx, "t", true);
     // Optional readings keep their last value when the rig refuses them, so one unsupported meter
     // never discards the frequency and mode read in the same poll.
-    const smeter = await sendToRig(ctx, "l STRENGTH", true)
-      .catch(() => String(ctx.lastStatus.smeter ?? -54));
+    const smeter = await readSMeter((cmd) => sendToRig(ctx, cmd, true), ctx.lastStatus.smeter ?? -54);
     const isPttActive = ptt === "1";
 
     let alc = ctx.lastStatus.alc?.toString() || "0";

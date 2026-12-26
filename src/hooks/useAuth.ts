@@ -193,6 +193,7 @@ export function useAuth(socket: Socket | null): UseAuthReturn {
 export const NAMESPACED_KEYS = [
   "grid-layout-v1",
   "spots-combo-tab",
+  "meter-bars",
   // "Already Hunted" spot marks (useHuntedSpots.ts)
   "hunted-pota",
   "hunted-sota",

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
+import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readSMeter, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
 import { createInitialContext } from './context.ts';
 
 describe('normalizeVfoName', () => {
@@ -635,5 +635,22 @@ describe('readTxMeters', () => {
       return '0.5';
     }, { ...previous, swr: '1.8' });
     expect(meters).toEqual({ alc: '0.5', powerMeter: '0.5', swr: '1.8' });
+  });
+});
+
+describe('readSMeter', () => {
+  const replies = (...values: string[]) => async () => values.shift()!;
+
+  it('drops a one-off spike above S9', async () => {
+    expect(await readSMeter(replies('60', '-30'), -30)).toBe('-30');
+  });
+
+  it('keeps a strong signal that a second read confirms', async () => {
+    expect(await readSMeter(replies('40', '40'), -30)).toBe('40');
+  });
+
+  it('reads once for an ordinary change and keeps the last value on failure', async () => {
+    expect(await readSMeter(replies('-12'), -30)).toBe('-12');
+    expect(await readSMeter(async () => { throw 'RPRT -5'; }, -30)).toBe('-30');
   });
 });
