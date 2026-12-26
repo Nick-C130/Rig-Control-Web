@@ -26,6 +26,7 @@ import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
 import { createLogbook } from "./server/logbook.ts";
+import { createBandPicker } from "./server/bandpicker/recorder.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
 import { registerPskHandlers, releasePskForSocket, closePsk } from "./server/pskReporter.ts";
 import { resolvePort, probePort, saveConfiguredPort } from "./server/serverConfig.ts";
@@ -178,6 +179,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   // Local QSO log, Wavelog sync and radio-state push
   const logbook = createLogbook(ctx, dataDir);
   logbook.start();
+  const bandPicker = createBandPicker(ctx, dataDir, logbook);
 
   // Initialize auth (loads/generates JWT secret, seeds default ADMIN user)
   await initAuth(ctx);
@@ -303,6 +305,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     pushSolarData(socket, ctx);
     registerAdminHandlers(socket, ctx);
     logbook.register(socket);
+    bandPicker.register(socket);
     registerDiagnosticsHandlers(socket, ctx);
     registerSettingsHandlers(
       socket,
@@ -554,6 +557,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     done();
 
     logbook.stop();
+    bandPicker.stop();
 
     done = step("stopUpdateChecks");
     stopUpdateChecks(ctx);

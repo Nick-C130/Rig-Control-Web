@@ -1,3 +1,4 @@
+import { createFrameGate } from "./spectrumThrottle.ts";
 import path from "path";
 import fs from "fs";
 import { spawn } from "child_process";
@@ -104,6 +105,7 @@ export function startYaesuScope(ctx: ServerContext, isRetry = false): void {
     vlogSpectrum(`[YAESU-SCOPE] ${fps} fps (${frameCount} total); span=${meta.spanHz}Hz center=${meta.centerHz}Hz mode=${meta.modeVariant}`);
   });
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  const frameGate = createFrameGate();
 
   proc.stdout!.setEncoding("utf8");
   proc.stdout!.on("data", (chunk: string) => {
@@ -140,6 +142,12 @@ export function startYaesuScope(ctx: ServerContext, isRetry = false): void {
           ctx.yaesuScopeError = msg;
           ctx.io.emit("yaesu-scope-status", { running: false, error: msg });
         }
+        continue;
+      }
+
+      /* Skip surplus frames before paying to parse them. The watchdog still sees them arrive. */
+      if (!frameGate()) {
+        lastFrameTime = Date.now();
         continue;
       }
 
