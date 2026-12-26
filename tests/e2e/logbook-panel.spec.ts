@@ -17,6 +17,17 @@ test('logs a QSO and exports it for POTA', async ({ page, context }) => {
   await page.getByTestId('log-my-park').press('Enter');
   await expect(page.getByTestId('log-count')).toHaveText('0/10');
 
+  // Save where we are, move away, and pick it again.
+  await page.getByTestId('log-location-new').click();
+  await page.getByTestId('log-location-name').fill('Royal NP');
+  await page.getByTestId('log-location-save').click();
+  await expect(page.getByTestId('log-location')).toContainText('Royal NP');
+  await page.getByTestId('log-my-park').fill('');
+  await page.getByTestId('log-my-park').press('Enter');
+  await expect(page.getByTestId('log-count')).toHaveCount(0);
+  await page.getByTestId('log-location').selectOption({ label: 'Royal NP · VK2ABC · AU-0001' });
+  await expect(page.getByTestId('log-my-park')).toHaveValue('AU-0001');
+
   await page.getByTestId('log-freq').fill('14.285');
   await page.getByTestId('log-call').fill('vk3xyz');
   await page.getByTestId('log-their-park').fill('AU-0100');

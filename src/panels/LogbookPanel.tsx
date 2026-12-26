@@ -72,10 +72,10 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
   const [url, setUrl] = useState(state.wavelog.url);
   const [token, setToken] = useState("");
   const [radioName, setRadioName] = useState(state.wavelog.radioName);
-  const [stations, setStations] = useState<Array<{ id: number; name: string; callsign: string; gridsquare: string; pota: string }>>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const w = state.wavelog;
+  const stations = w.stations;
 
   const saveStation = async () => {
     const { myPark: _park, myGrid: _grid, ...fields } = station;
@@ -86,7 +86,6 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
   const test = async () => {
     const reply = await request("wavelog:test");
     if (!reply.ok) return setMessage(reply.error ?? "Test failed");
-    setStations(reply.stations ?? []);
     setMessage(
       reply.missingScopes?.length
         ? `Connected, but the token is missing: ${reply.missingScopes.join(", ")}`
@@ -284,6 +283,9 @@ export default function LogbookPanel({ socket, status, connected }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [parkDraft, setParkDraft] = useState<string | null>(null);
   const [gridDraft, setGridDraft] = useState<string | null>(null);
+  /** Non-null while naming a location to save. */
+  const [locationName, setLocationName] = useState<string | null>(null);
+  const [confirmForget, setConfirmForget] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -363,6 +365,32 @@ export default function LogbookPanel({ socket, status, connected }: {
     const reply = await request("log:set-station", { myGrid: gridDraft });
     if (reply.ok) setGridDraft(null);
     else setError(reply.error ?? "Could not save the grid");
+  };
+
+  const selectLocation = async (key: string) => {
+    if (!key) return;
+    setParkDraft(null);
+    setGridDraft(null);
+    setConfirmForget(false);
+    const reply = await request("log:select-location", { key });
+    setError(reply.ok ? "" : reply.error ?? "Could not select that location");
+  };
+
+  const saveLocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const reply = await request("log:save-location", { name: locationName });
+    if (reply.ok) {
+      setLocationName(null);
+      setError("");
+    } else {
+      setError(reply.error ?? "Could not save the location");
+    }
+  };
+
+  const forgetLocation = async (key: string) => {
+    setConfirmForget(false);
+    const reply = await request("log:delete-location", { key });
+    if (!reply.ok) setError(reply.error ?? "Could not remove the location");
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -482,6 +510,66 @@ export default function LogbookPanel({ socket, status, connected }: {
               Set your station callsign to start logging
             </button>
           )}
+          {locationName === null ? (
+            <div className="flex items-end gap-2">
+              <Field
+                label={`Location${state.station.stationCallsign ? ` · ${state.station.stationCallsign}` : ""}`}
+                className="flex-1"
+              >
+                <select
+                  className={input}
+                  data-testid="log-location"
+                  value={state.locations.some((l) => l.key === state.station.locationKey) ? state.station.locationKey : ""}
+                  onChange={(e) => void selectLocation(e.target.value)}
+                >
+                  <option value="">{state.locations.length ? "Choose a location…" : "No saved locations yet"}</option>
+                  {(["saved", "wavelog"] as const).map((source) => {
+                    const list = state.locations.filter((l) => l.source === source);
+                    return list.length > 0 && (
+                      <optgroup key={source} label={source === "saved" ? "Saved here" : "Wavelog"}>
+                        {list.map((l) => (
+                          <option key={l.key} value={l.key}>
+                            {[l.label, l.stationCallsign, l.myPark, l.myGrid].filter(Boolean).join(" · ")}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+              </Field>
+              {state.station.locationKey.startsWith("saved:") ? (
+                <button
+                  type="button"
+                  className={cn(button, confirmForget && "text-red-500")}
+                  data-testid="log-location-forget"
+                  onBlur={() => setConfirmForget(false)}
+                  onClick={() => (confirmForget ? void forgetLocation(state.station.locationKey) : setConfirmForget(true))}
+                >
+                  {confirmForget ? "Remove?" : "Remove"}
+                </button>
+              ) : (
+                <button type="button" className={button} data-testid="log-location-new" onClick={() => setLocationName("")}>
+                  Save
+                </button>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={saveLocation} className="flex items-end gap-2">
+              <Field label="Name this location" className="flex-1">
+                <input
+                  autoFocus
+                  className={input}
+                  data-testid="log-location-name"
+                  value={locationName}
+                  placeholder="Home, or the park's name"
+                  onChange={(e) => setLocationName(e.target.value)}
+                />
+              </Field>
+              <button type="submit" className={button} data-testid="log-location-save">Save</button>
+              <button type="button" className={button} onClick={() => setLocationName(null)}>Cancel</button>
+            </form>
+          )}
+
           <div className="grid grid-cols-3 gap-2">
             <Field label="My park (blank when not activating)" className="col-span-2">
               <input
