@@ -681,6 +681,7 @@ function PhoneLayout({
               history={history}
               meterTab={phoneMeterTab}
               bars={meterBars}
+              hiddenMeters={rigExtraCapabilities.hiddenMeters}
             />
           </PanelChrome>
         );

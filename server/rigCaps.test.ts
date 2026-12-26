@@ -268,3 +268,15 @@ describe("parseMaxTxWatts", () => {
     expect(parseMaxTxWatts(["Model name:\tDummy"])).toBe(100);
   });
 });
+
+describe('hidden meters', () => {
+  const g90 = ['Mfg name:\tXiegu', 'Model name:\tG90', 'Get level: AF(0..1/0) RAWSTR(0..0/0) SWR(0..0/0) STRENGTH(0..0/0)'];
+
+  it('leaves only the signal bar on a G90', () => {
+    expect(parseRigExtraCapabilities(g90).hiddenMeters?.sort()).toEqual(['alc', 'power', 'swr', 'vdd']);
+  });
+
+  it('hides nothing when the rig does not list its levels', () => {
+    expect(parseRigExtraCapabilities([]).hiddenMeters).toBeUndefined();
+  });
+});

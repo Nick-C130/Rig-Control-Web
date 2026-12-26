@@ -622,7 +622,7 @@ function CompactLayout({
             headerSize="sm"
           >
             {meterBars ? (
-              <MeterBars status={status} />
+              <MeterBars status={status} hidden={rigExtraCapabilities.hiddenMeters} />
             ) : (
               <div className="h-[120px]" data-testid="meter-chart">
                 <MeterHistoryChart status={status} history={history} meterTab={activeMeter} dense />
