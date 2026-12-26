@@ -794,6 +794,7 @@ export default function App() {
     callsign: currentUser?.callsign ?? "",
     connected: effectivelyConnected,
     frequency: status.frequency,
+    statusStamp: status.timestamp,
     mode: status.mode,
     bandwidth: status.bandwidth,
     rfPower: status.rfpower,
@@ -802,7 +803,6 @@ export default function App() {
     park: stationLog.log?.park ?? "",
     setFrequency: handleSetFreq,
     setMode: handleSetMode,
-    setPower: (fraction: number) => { setLocalRFPower(fraction); handleSetLevel("RFPOWER", fraction); },
   });
 
   // ── Auth gates ────────────────────────────────────────────────────────────
@@ -1640,6 +1640,7 @@ export default function App() {
               socket={socket}
               callsign={currentUser?.callsign ?? ""}
               role={currentUser?.role ?? "regular"}
+              station={operating}
               activeSettingsTab={activeSettingsTab}
               setActiveSettingsTab={setActiveSettingsTab}
               rigctldSettings={rigctldSettings}

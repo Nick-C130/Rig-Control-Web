@@ -2,16 +2,15 @@ import { useContext, useState } from "react";
 import { Pencil, Square, Star, Trash2 } from "lucide-react";
 import { cn } from "../../utils";
 import {
-  BANDS, DEFAULT_PRESETS, LICENCE_LABELS, bandForFreq, classHasBand, type LicenceClass,
+  BANDS, DEFAULT_PRESETS, bandForFreq, classHasBand,
 } from "../../utils/bandPlan";
 import { OperatingContext } from "./OperatingContext";
 import BandBar from "./BandBar";
-import PowerControl from "./PowerControl";
 import MacroEditor from "./MacroEditor";
 
 const chip = "px-2 py-1 rounded border text-xs font-bold disabled:opacity-40";
 
-/** Band bar, band buttons, presets, power and TX macros, shown under the VFO frequency. */
+/** Band bar, band buttons, presets and TX macros, shown under the VFO frequency. */
 export default function OperatingTools() {
   const ctx = useContext(OperatingContext);
   const [showPresets, setShowPresets] = useState(false);
@@ -32,47 +31,20 @@ export default function OperatingTools() {
       {ctx.warnings.map(w => (
         <div key={w} role="alert" data-testid="privilege-warning" className="text-xs font-bold text-red-500 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">{w}</div>
       ))}
-      {ctx.note && <div data-testid="bandplan-note" className="text-[0.625rem] text-amber-500">{ctx.note}</div>}
 
       <div className="flex flex-wrap items-center gap-1">
-        {BANDS.map(b => {
-          const allowed = classHasBand(licence, b);
-          return (
-            <button
-              key={b.id}
-              type="button"
-              disabled={!connected}
-              onClick={() => ctx.goToBand(b)}
-              data-testid={`band-${b.id}`}
-              title={allowed ? `${b.id}: return to your last frequency` : `${b.id}: receive only for ${LICENCE_LABELS[licence]}`}
-              className={cn(chip,
-                current?.id === b.id ? "bg-emerald-500 border-emerald-500 text-white" : "bg-app border-line hover:border-emerald-500/50",
-                !allowed && current?.id !== b.id && "text-muted line-through")}
-            >{b.label}</button>
-          );
-        })}
-        <label className="ml-auto flex items-center gap-1 text-[0.625rem] text-muted">
-          Licence
-          <select
-            value={licence}
-            onChange={e => ctx.setLicence(e.target.value as LicenceClass)}
-            data-testid="licence-class"
-            className="bg-app border border-line rounded px-1 py-0.5 text-xs"
-          >
-            {Object.entries(LICENCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        {BANDS.filter(b => classHasBand(licence, b)).map(b => (
+          <button
+            key={b.id}
+            type="button"
+            disabled={!connected}
+            onClick={() => ctx.goToBand(b)}
+            data-testid={`band-${b.id}`}
+            title={`${b.id}: return to your last frequency`}
+            className={cn(chip, current?.id === b.id ? "bg-emerald-500 border-emerald-500 text-white" : "bg-app border-line hover:border-emerald-500/50")}
+          >{b.label}</button>
+        ))}
       </div>
-
-      <PowerControl
-        connected={connected}
-        rfPower={ctx.rfPower}
-        maxWatts={ctx.radioMaxWatts}
-        setMaxWatts={ctx.setRadioMaxWatts}
-        licence={licence}
-        mode={mode}
-        setPower={ctx.setPower}
-      />
 
       <div className="space-y-1">
         <button type="button" onClick={() => setShowPresets(v => !v)} aria-expanded={showPresets} className="flex items-center gap-1 text-xs font-bold text-muted hover:text-ink">

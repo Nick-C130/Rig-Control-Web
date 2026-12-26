@@ -12,6 +12,7 @@ import { cn } from "../utils";
 import { SearchableSelect } from "../components/SearchableSelect";
 import { SerialPortInput } from "../components/SerialPortInput";
 import type { CwSettings, RigctldSettings } from "../types";
+import StationSettings, { type StationSettingsProps } from "../components/operating/StationSettings";
 
 const AdminTab = lazy(() => import("./AdminTab"));
 const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
@@ -65,6 +66,9 @@ export interface SettingsModalProps {
   pttRebindActive: boolean;
   setPttRebindActive: React.Dispatch<React.SetStateAction<boolean>>;
   pttRebindError: string | null;
+
+  // Licence class and radio power (RIGCTLD tab), stored per callsign
+  station: StationSettingsProps;
 }
 
 function SettingsModal({
@@ -73,6 +77,7 @@ function SettingsModal({
   socket,
   callsign = "",
   role = "regular",
+  station,
   activeSettingsTab,
   setActiveSettingsTab,
   rigctldSettings,
@@ -171,6 +176,8 @@ function SettingsModal({
 
     {activeSettingsTab === 'rigctld' && (
     <div className="p-6 space-y-6">
+      <StationSettings {...station} />
+
       {/* Client Side Settings */}
       <div className="space-y-4">
         <h3 className="text-[0.625rem] uppercase text-emerald-500 font-bold border-b border-emerald-500/20 pb-1">Client Side Settings (Connection to Rigctld)</h3>

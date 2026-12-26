@@ -13,14 +13,13 @@ export interface OperatingContextValue {
   frequencyHz: number;
   mode: string;
   bandwidthHz: number;
-  rfPower: number | undefined;
   licence: LicenceClass;
   setLicence: (licence: LicenceClass) => void;
   radioMaxWatts: number;
   setRadioMaxWatts: (watts: number) => void;
-  setPower: (fraction: number) => void;
+  /** The most the power slider may be set to: the radio's maximum, or the licence limit if lower. */
+  powerLimitWatts: number;
   warnings: string[];
-  note: string | null;
   goToBand: (band: Band) => void;
   goTo: (freq: number, mode: string) => void;
   /** Moves the VFO, leaving the mode alone. */
