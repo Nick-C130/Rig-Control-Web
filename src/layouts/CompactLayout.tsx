@@ -102,7 +102,7 @@ export interface CompactLayoutProps {
   setVfoStep: React.Dispatch<React.SetStateAction<number>>;
   setInputVfoA: React.Dispatch<React.SetStateAction<string>>;
   setInputVfoB: React.Dispatch<React.SetStateAction<string>>;
-  adjustVfoFrequency: (targetVfo: "A" | "B", direction: 1 | -1) => void;
+  adjustVfoFrequency: (targetVfo: "A" | "B", steps: number) => void;
   handleSetVFO: (vfo: string) => void;
   handleToggleSplit: () => void;
   handleSetFreq: (freq: string) => void;

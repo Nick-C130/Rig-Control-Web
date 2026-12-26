@@ -75,7 +75,7 @@ export interface PhoneLayoutProps {
   setInputVfoB: React.Dispatch<React.SetStateAction<string>>;
   isPhoneVFOCollapsed: boolean;
   setIsPhoneVFOCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
-  adjustVfoFrequency: (targetVfo: "A" | "B", direction: 1 | -1) => void;
+  adjustVfoFrequency: (targetVfo: "A" | "B", steps: number) => void;
   handleSetVFO: (vfo: string) => void;
   handleToggleSplit: () => void;
   handleSetFreq: (freq: string) => void;

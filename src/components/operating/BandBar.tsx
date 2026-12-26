@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { BANDS, PRIVILEGES, bandForFreq, occupiedRange, type LicenceClass, type SegmentUse } from "../../utils/bandPlan";
 
 const USE_STYLE: Record<SegmentUse, { className: string; label: string }> = {
@@ -12,10 +13,12 @@ interface Props {
   mode: string;
   bandwidthHz: number;
   licence: LicenceClass;
+  /** Tunes to the spot clicked on the bar; absent when the radio isn't connected. */
+  onTune?: (hz: number) => void;
 }
 
 /** The current band: what your class may use (top strip), the band plan below it, and your signal. */
-export default function BandBar({ frequencyHz, mode, bandwidthHz, licence }: Props) {
+export default function BandBar({ frequencyHz, mode, bandwidthHz, licence, onTune }: Props) {
   const band = bandForFreq(frequencyHz) ?? BANDS.find(b => Math.abs(frequencyHz - b.from) < 50_000 || Math.abs(frequencyHz - b.to) < 50_000);
   if (!band) return null;
   const span = band.to - band.from;
@@ -24,8 +27,16 @@ export default function BandBar({ frequencyHz, mode, bandwidthHz, licence }: Pro
   const [lo, hi] = occupiedRange(frequencyHz, mode || "USB", bandwidthHz);
   const marks = [{ hz: band.ft8, label: "FT8" }, { hz: band.ft4, label: "FT4" }].filter((m): m is { hz: number; label: string } => !!m.hz);
 
+  const tune = (e: MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    if (!onTune || box.width <= 0) return;
+    const at = band.from + ((e.clientX - box.left) / box.width) * span;
+    onTune(Math.min(band.to, Math.max(band.from, Math.round(at / 1000) * 1000)));
+  };
+
   return (
     <div className="space-y-1" data-testid="band-bar">
+      <div className={onTune ? "space-y-1 cursor-pointer" : "space-y-1"} onClick={tune} data-testid="band-bar-tune">
       {licence !== "none" && (
         <div className="relative h-1.5 rounded bg-red-500/40" title="Green: your licence allows transmitting here">
           {PRIVILEGES[licence]
@@ -53,6 +64,7 @@ export default function BandBar({ frequencyHz, mode, bandwidthHz, licence }: Pro
           title="Your signal"
           data-testid="band-bar-signal"
         />
+      </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 text-[0.625rem] text-muted">
         <span>{band.from / 1000}</span>
