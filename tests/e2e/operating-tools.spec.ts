@@ -41,6 +41,12 @@ test.describe('Operating tools', () => {
       await expect(page.getByTestId('status-utc')).toContainText('UTC');
       await expect(page.getByTestId('status-tx')).toHaveText('RX');
 
+      await page.getByTestId('band-picker-open').click();
+      const picker = page.getByRole('dialog', { name: 'Band picker' });
+      await expect(picker).toBeVisible();
+      await picker.getByRole('button', { name: 'Close' }).click();
+      await expect(picker).toHaveCount(0);
+
       // Licence and radio power live in General Settings; the power slider reads in watts up to the class limit.
       await setLicence(page, 'foundation');
       const slider = page.getByTestId('rflevels-rfpower-slider');
@@ -83,20 +89,19 @@ test.describe('Operating tools', () => {
       // Record a voice clip with the browser's fake microphone, then delete it.
       await page.getByTestId('band-40m').click();
       await modeSelect.selectOption('LSB');
-      await page.getByTestId('macro-edit').click();
-      await page.getByRole('button', { name: 'Record F1' }).click();
+      // Only recorded clips have a button; a new one is recorded from the row itself.
+      await expect(page.getByTestId('macro-1')).toHaveCount(0);
+      await page.getByTestId('macro-add').click();
       await page.waitForTimeout(700);
-      await page.getByRole('button', { name: 'Stop recording F1' }).click();
-      await expect(page.getByRole('button', { name: 'Listen to F1' })).toBeEnabled();
-      await page.getByRole('button', { name: 'Close' }).click();
+      await page.getByTestId('macro-record-stop').click();
       await expect(page.getByTestId('macro-1')).toBeEnabled();
       // No backend audio is running here, so the server refuses to key.
       await page.getByTestId('macro-1').click();
       await expect(page.getByText('Start backend audio', { exact: false })).toBeVisible();
-      await page.getByTestId('macro-edit').click();
-      await page.getByRole('button', { name: 'Delete F1' }).click();
-      await expect(page.getByRole('button', { name: 'Delete F1' })).toBeDisabled();
-      await page.getByRole('button', { name: 'Close' }).click();
+      await page.getByTestId('macro-remove').click();
+      page.once('dialog', d => void d.accept());
+      await page.getByTestId('tx-macros').getByRole('button', { name: /^Remove / }).first().click();
+      await expect(page.getByTestId('macro-1')).toHaveCount(0);
 
       // CW macro through CAT PTT keying.
       await openSettings(page);

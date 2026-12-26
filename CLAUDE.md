@@ -82,7 +82,7 @@ Claude Code loads each file when you read or edit a file it covers. Read it your
 | `.claude/rules/release.md` | Pre-release checklist, packaging, Docker, installers, CI |
 | `.claude/rules/server-core.md` | Server orchestration, auth, settings, HTTPS, update check, logging |
 | `.claude/rules/socket-events.md` | Socket.io configuration and event list |
-| `.claude/rules/rig-control.md` | rigctld, rig commands, capabilities, serial ports, power, SWR protection, CM108 PTT |
+| `.claude/rules/rig-control.md` | rigctld, rig commands, capabilities, serial ports, power, CM108 PTT |
 | `.claude/rules/audio-video.md` | Backend audio, video pipeline, FT8 decoder |
 | `.claude/rules/cw.md` | CW keyer, key helper, CW decoder |
 | `.claude/rules/spectrum.md` | Spectrum scope sources (Hamlib UDP, FT-710, audio I/Q) |

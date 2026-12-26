@@ -20,7 +20,6 @@ function setup(mode: string, micClient: string | null) {
     voiceRestore: null,
     voiceJob: null,
     cwTextJob: null,
-    swrTrip: null,
     pttOwnerSocketId: null,
     authenticatedSockets: new Map([["s1", {}]]),
     pttChain: Promise.resolve(),

@@ -26,8 +26,11 @@ test.describe('Header custom text (#136)', () => {
   }
 
   async function clearHeaderText(page: Page) {
+    const shown = await page.getByTestId('header-custom-text').count() > 0;
     await openAdminTab(page);
     const clear = page.getByTestId('admin-header-text-clear');
+    // The button stays disabled until the tab has received the current text.
+    if (shown) await expect(clear).toBeEnabled();
     if (await clear.isEnabled()) await clear.click();
     await closeSettings(page);
   }

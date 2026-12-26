@@ -40,3 +40,7 @@ paths:
 - **`server/inputLevel.ts`** — Windows-only: reads and sets the recording level of the backend input through Core Audio in an encoded PowerShell script (name and level passed as env vars). Drives the "Radio receive level" slider in Audio Settings; hidden elsewhere. The script has not been run in CI.
 
 **TX monitor** ("Hear my TX audio", Audio Settings): the browser plays its own mic on the local output only while PTT is down and the mic is unmuted (`src/utils/txMonitor.ts`). Never persisted, and switched off on `devicechange` or an output change, so unplugged headphones cannot put it on the speakers. It is the mic as captured, not the transmitted RF.
+
+## Microphone level bar
+
+`MicLevelMeter` (fixed, right edge) polls `useAudio`'s `micLevelRef` (peak dBFS per 20 ms frame, set before the outbound-mute check, null when not capturing, which hides the bar).

@@ -94,7 +94,7 @@ export async function stopVoiceKeyer(ctx: ServerContext): Promise<void> {
 export function takeVoiceFrames(ctx: ServerContext, now = Date.now()): Buffer[] | null {
   const job = ctx.voiceJob;
   if (!job || job.startedAt === null) return null;
-  // Manual PTT, SWR trip and power-off abort explicitly. lastStatus.ptt is deliberately not
+  // Manual PTT, and power-off abort explicitly. lastStatus.ptt is deliberately not
   // checked: a poll that read PTT just before the clip keyed can briefly report it off.
   if (!ctx.isConnected) {
     void stopVoiceKeyer(ctx);
@@ -110,7 +110,6 @@ export function takeVoiceFrames(ctx: ServerContext, now = Date.now()): Buffer[] 
 
 /** Why a clip can't be transmitted right now, or null when it can. */
 export function voiceRefusal(ctx: ServerContext): string | null {
-  if (ctx.swrTrip) return "TX blocked: SWR protection tripped. Clear the alert to transmit.";
   if (!ctx.isConnected || ctx.lastStatus.powerState === "off") return "Radio is not connected.";
   if (!VOICE_RIG_MODES.has(ctx.lastStatus.mode)) return "The voice keyer needs a voice mode (USB, LSB, AM or FM).";
   if (ctx.audioStatus !== "playing" || !ctx.audioOutputProcess) {
