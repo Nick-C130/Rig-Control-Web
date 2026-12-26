@@ -6,7 +6,7 @@ import { spawn } from "child_process";
 import type { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
 import { listSerialPorts } from "./serial.ts";
-import { listAudioDevices } from "./audio.ts";
+import { listAudioDevices, startAudio } from "./audio.ts";
 import { G90_MODEL, buildRigctldArgs, getRigctldPath, startRigctld, stopRigctld, addLog } from "./rigctld.ts";
 import { connectToRig, resetRigState } from "./rigComm.ts";
 
@@ -177,8 +177,8 @@ export function registerAutodetectHandlers(socket: Socket, ctx: ServerContext): 
       const audio = await listAudioDevices(ctx);
       const input = pickDigirigDevice(audio.inputs);
       const output = pickDigirigDevice(audio.outputs);
-      if (input) ctx.audioSettings = { ...ctx.audioSettings, inputDevice: input };
-      if (output) ctx.audioSettings = { ...ctx.audioSettings, outputDevice: output };
+      if (input) ctx.audioSettings = { ...ctx.audioSettings, inputDevice: input, inboundEnabled: true };
+      if (output) ctx.audioSettings = { ...ctx.audioSettings, outputDevice: output, outboundEnabled: true };
 
       ctx.saveSettings();
       ctx.io.emit("settings-data", {
@@ -192,6 +192,7 @@ export function registerAutodetectHandlers(socket: Socket, ctx: ServerContext): 
       await startRigctld(ctx);
       resetRigState(ctx);
       connectToRig(ctx, ctx.clientHost, ctx.clientPort);
+      if (input || output) void startAudio(ctx).catch((err) => addLog(ctx, `Audio did not start: ${err?.message || err}`));
       const sound = input && output ? " DigiRig sound card selected." : " Choose the sound card in Audio Settings.";
       done(true, `Found the G90 on ${found.port}.${sound}`);
     } catch (err: any) {
