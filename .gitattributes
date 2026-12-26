@@ -1,1 +1,2 @@
 *.bat text eol=crlf
+native/hamlib-patches/*.patch -text
