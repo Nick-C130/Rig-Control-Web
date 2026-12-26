@@ -26,6 +26,7 @@ function makeCtx(overrides: Partial<ServerContext> = {}): ServerContext {
     voiceRestore: null,
     rigctldSettings: { rigNumber: "1" },
     pttOwnerSocketId: null,
+    pttChain: Promise.resolve(),
     outboundJitterBuffer: [],
     lastStatus: { mode: "USB", ptt: false, powerState: "on" },
     sendToRig: vi.fn(async (cmd: string) => { commands.push(cmd); return cmd === "t" ? "1" : ""; }),
