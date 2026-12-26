@@ -48,6 +48,10 @@ export interface AudioSettingsModalProps {
   setLocalAudioSettings: React.Dispatch<
     React.SetStateAction<{ inputDevice: string; outputDevice: string; wsjtxOutputDevice: string; enhancementsEnabled: boolean }>
   >;
+  txMonitor: boolean;
+  setTxMonitor: (on: boolean) => void;
+  txMonitorVolume: number;
+  setTxMonitorVolume: (volume: number) => void;
   inboundVolume: number;
   setInboundVolume: React.Dispatch<React.SetStateAction<number>>;
   audioContextRef: React.MutableRefObject<AudioContext | null>;
@@ -91,6 +95,10 @@ function AudioSettingsModal({
   setLocalAudioDevices,
   localAudioSettings,
   setLocalAudioSettings,
+  txMonitor,
+  setTxMonitor,
+  txMonitorVolume,
+  setTxMonitorVolume,
   inboundVolume,
   setInboundVolume,
   audioContextRef,
@@ -260,6 +268,31 @@ function AudioSettingsModal({
                     localAudioSettings.enhancementsEnabled ? "translate-x-[18px]" : "translate-x-[3px]"
                   )} />
                 </button>
+              </div>
+
+              <div className="space-y-1 pt-1">
+                <label className="flex items-center justify-between gap-3">
+                  <span className="text-[0.625rem] uppercase text-faint font-bold">Hear my TX audio (headphones only)</span>
+                  <input
+                    type="checkbox"
+                    data-testid="tx-monitor"
+                    className="accent-blue-500"
+                    checked={txMonitor}
+                    onChange={(e) => setTxMonitor(e.target.checked)}
+                  />
+                </label>
+                {txMonitor && (
+                  <input
+                    type="range" min={0} max={1} step={0.05} value={txMonitorVolume}
+                    aria-label="TX monitor level"
+                    className="w-full accent-blue-500"
+                    onChange={(e) => setTxMonitorVolume(Number(e.target.value))}
+                  />
+                )}
+                <p className="text-[0.625rem] text-faint">
+                  Plays your mic while you transmit from this device. Plug headphones in first; on speakers it will feed back.
+                  Turns off when sound devices change or the app restarts.
+                </p>
               </div>
             </div>
 

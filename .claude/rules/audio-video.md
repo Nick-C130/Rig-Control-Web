@@ -38,3 +38,5 @@ paths:
 - **`server/audioAutostart.ts`** — At launch, keeps a saved sound card that still exists, otherwise selects the DigiRig (a generically named USB card only for a G90), then starts backend audio. Never keys the radio. "Find my G90" starts audio too, and the desktop app joins local audio without a click.
 
 - **`server/inputLevel.ts`** — Windows-only: reads and sets the recording level of the backend input through Core Audio in an encoded PowerShell script (name and level passed as env vars). Drives the "Radio receive level" slider in Audio Settings; hidden elsewhere. The script has not been run in CI.
+
+**TX monitor** ("Hear my TX audio", Audio Settings): the browser plays its own mic on the local output only while PTT is down and the mic is unmuted (`src/utils/txMonitor.ts`). Never persisted, and switched off on `devicechange` or an output change, so unplugged headphones cannot put it on the speakers. It is the mic as captured, not the transmitted RF.

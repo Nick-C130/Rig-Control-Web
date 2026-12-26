@@ -352,6 +352,7 @@ export default function App() {
     inboundVolume, setInboundVolume,
     outboundMuted, setOutboundMuted,
     localAudioReady,
+    txMonitor, setTxMonitor, txMonitorVolume, setTxMonitorVolume,
     audioWasRestarted, setAudioWasRestarted,
     isBackendEngineCollapsed, toggleBackendEngineCollapsed,
     audioContextRef,
@@ -1522,6 +1523,10 @@ export default function App() {
               setLocalAudioDevices={setLocalAudioDevices}
               localAudioSettings={localAudioSettings}
               setLocalAudioSettings={setLocalAudioSettings}
+              txMonitor={txMonitor}
+              setTxMonitor={setTxMonitor}
+              txMonitorVolume={txMonitorVolume}
+              setTxMonitorVolume={setTxMonitorVolume}
               inboundVolume={inboundVolume}
               setInboundVolume={setInboundVolume}
               audioContextRef={audioContextRef}
