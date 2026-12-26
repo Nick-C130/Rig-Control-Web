@@ -301,6 +301,8 @@ export interface ServerContext {
   visibleMeters: string[];
   pollCycleCount: number;
   pollingTimeout: NodeJS.Timeout | null;
+  /** Bumped to end the running fast meter loop. */
+  meterLoopId: number;
   rigCommandQueue: RigCommandEntry[];
   isRigBusy: boolean;
   pendingQuickPolls: Set<string>;
@@ -611,6 +613,7 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     visibleMeters: ["swr", "alc"],
     pollCycleCount: 0,
     pollingTimeout: null,
+    meterLoopId: 0,
     rigCommandQueue: [],
     isRigBusy: false,
     pendingQuickPolls: new Set(),
