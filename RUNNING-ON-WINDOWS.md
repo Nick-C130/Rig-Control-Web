@@ -6,6 +6,9 @@
 3. Sign in as `ADMIN` with password `admin`, then choose your own password.
 4. Open the menu (top right), then **Settings**, then press **Find my G90**.
 
+## Sound
+The app finds the DigiRig sound card and starts radio audio each time it opens. In a browser on another device you still need one click before audio plays.
+
 If Windows asks about the firewall, the app only needs to be allowed if you want to reach it from another device.
 
 ## Every update after that
