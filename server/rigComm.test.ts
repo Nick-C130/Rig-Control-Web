@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readSMeter, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
+import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readFastMeter, readSMeter, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
 import { createInitialContext } from './context.ts';
 
 describe('normalizeVfoName', () => {
@@ -666,5 +666,18 @@ describe('readSMeter on a G90', () => {
 
   it('drops the 242 the radio mixes in with real readings', async () => {
     expect(await readSMeter(async () => '242', -30, true)).toBe('-30');
+  });
+});
+
+describe('readFastMeter', () => {
+  const rig = async (cmd: string) => (cmd === 'l SWR' ? '1.5' : cmd === 'l RAWSTR' ? '105' : '-12');
+
+  it('reads the S meter on receive and SWR on transmit', async () => {
+    expect(await readFastMeter(rig, { ptt: false }, true)).toEqual({ smeter: -36 });
+    expect(await readFastMeter(rig, { ptt: true }, true)).toEqual({ swr: 1.5 });
+  });
+
+  it('gives nothing when the rig refuses SWR', async () => {
+    expect(await readFastMeter(async () => { throw 'RPRT -11'; }, { ptt: true }, false)).toBeNull();
   });
 });

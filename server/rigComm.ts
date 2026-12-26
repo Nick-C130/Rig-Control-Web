@@ -610,6 +610,7 @@ export function stopPolling(ctx: ServerContext): void {
     clearTimeout(ctx.pollingTimeout);
     ctx.pollingTimeout = null;
   }
+  ctx.meterLoopId++;
   stopSwrGuard(ctx);
 }
 
@@ -940,6 +941,45 @@ export async function readSMeter(
   }
 }
 
+const METER_INTERVAL_MS = 250;
+
+/** The one meter worth watching closely: SWR while transmitting, the S meter while receiving. */
+export async function readFastMeter(
+  read: (cmd: string) => Promise<string>,
+  last: { ptt?: boolean; smeter?: number },
+  isG90: boolean,
+): Promise<{ smeter: number } | { swr: number } | null> {
+  if (!last.ptt) {
+    return { smeter: parseFloat(await readSMeter(read, last.smeter ?? -54, isG90)) };
+  }
+  const swr = parseFloat(await read("l SWR").catch(() => ""));
+  return Number.isFinite(swr) ? { swr } : null;
+}
+
+// Runs between full polls. It waits its turn: nothing is sent while another command is queued, or
+// while the radio is off, silent or sending CW, so it cannot pile up on a struggling link.
+function startMeterLoop(ctx: ServerContext): void {
+  const loop = ++ctx.meterLoopId;
+  const tick = async () => {
+    if (loop !== ctx.meterLoopId || !ctx.isConnected) return;
+    const idle = !ctx.isRigBusy && ctx.rigCommandQueue.length === 0 && !ctx.cwIsKeying
+      && ctx.powerState !== "off" && ctx.lastStatus.radioResponding !== false && !ctx.noAnswerCount;
+    if (idle) {
+      const reading = await readFastMeter(
+        (cmd) => sendToRig(ctx, cmd, true),
+        ctx.lastStatus,
+        ctx.rigctldSettings.rigNumber === G90_MODEL,
+      ).catch(() => null);
+      if (reading && loop === ctx.meterLoopId) {
+        ctx.lastStatus = { ...ctx.lastStatus, ...reading };
+        ctx.io.emit("rig-meters", reading);
+      }
+    }
+    setTimeout(tick, METER_INTERVAL_MS);
+  };
+  setTimeout(tick, METER_INTERVAL_MS);
+}
+
 async function pollRig(ctx: ServerContext): Promise<void> {
   if (ctx.powerState === 'off') {
     // A set-power(true) request runs its own dedicated get_powerstat confirmation loop against
@@ -1154,6 +1194,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
 export function startPolling(ctx: ServerContext): void {
   stopPolling(ctx);
   startSwrGuard(ctx);
+  startMeterLoop(ctx);
   const runPoll = async () => {
     if (!ctx.isConnected) return;
     if (ctx.cwIsKeying) {

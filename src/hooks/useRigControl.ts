@@ -600,6 +600,15 @@ export function useRigControl({
       });
     };
 
+    // Arrives several times a second between full status polls.
+    const onRigMeters = (m: { smeter?: number; swr?: number }) => {
+      setStatus(prev => {
+        if (m.smeter !== undefined) return { ...prev, smeter: Math.max(-54, Math.min(60, m.smeter)) };
+        if (m.swr !== undefined && prev.ptt) return { ...prev, swr: Math.max(1, m.swr) };
+        return prev;
+      });
+    };
+
     const onDebugFlags = ({ rig }: { rig: boolean }) => { rigVerbose = rig; };
     const onSwrTrip = (trip: SwrTrip) => setSwrTrip(trip);
     const onSwrTripCleared = () => setSwrTrip(null);
@@ -613,6 +622,7 @@ export function useRigControl({
     socket.on("rig-op-error", onRigOpError);
     socket.on("raw-response", onRawResponse);
     socket.on("rig-status", onRigStatus);
+    socket.on("rig-meters", onRigMeters);
     socket.on("debug-flags", onDebugFlags);
     socket.on("swr-trip", onSwrTrip);
     socket.on("swr-trip-cleared", onSwrTripCleared);
@@ -630,6 +640,7 @@ export function useRigControl({
       socket.off("rig-op-error", onRigOpError);
       socket.off("raw-response", onRawResponse);
       socket.off("rig-status", onRigStatus);
+      socket.off("rig-meters", onRigMeters);
       socket.off("debug-flags", onDebugFlags);
       socket.off("swr-trip", onSwrTrip);
       socket.off("swr-trip-cleared", onSwrTripCleared);
