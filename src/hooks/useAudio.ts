@@ -68,7 +68,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const socketRef = useRef(socket);
   // Tracks whether the page has ever seen a user gesture this session —
   // used to auto-join local audio without requiring a click on "Join Audio".
-  const hasGesturedRef = useRef(false);
+  // The desktop app allows audio without a gesture (Electron's default autoplay policy), so it
+  // joins as soon as backend audio is playing.
+  const hasGesturedRef = useRef(!!window.electron?.isElectron);
   const authenticatedRef = useRef(authenticated);
   authenticatedRef.current = authenticated;
   const localAudioInitInFlightRef = useRef(false);

@@ -1,3 +1,4 @@
+import { createFrameGate } from "./spectrumThrottle.ts";
 import type { ServerContext } from "./context.ts";
 import { vlogSpectrum, createRateLogger } from "./vlog.ts";
 import { resolveDeviceId } from "./audio.ts";
@@ -201,6 +202,7 @@ export function startIqScope(ctx: ServerContext, attempt = 0): void {
   ctx.iqCaptureProcess = proc;
   let pcmBuffer = Buffer.alloc(0);
   let frameCount = 0;
+  const frameGate = createFrameGate();
   const rateLog = createRateLogger<IqSpectrumFrame>(1000, (count, elapsed, frame) => {
     const fps = Math.round(count / elapsed);
     const range = IQ_ENCODE_MAX_DB - IQ_ENCODE_MIN_DB;
@@ -225,6 +227,7 @@ export function startIqScope(ctx: ServerContext, attempt = 0): void {
       while (pcmBuffer.length >= FRAME_BYTES) {
         const block = pcmBuffer.subarray(0, FRAME_BYTES);
         pcmBuffer = pcmBuffer.subarray(FRAME_BYTES);
+        if (!frameGate()) continue; // skip the FFT for blocks nobody will see
         const frame = buildIqSpectrumFrame({
           pcm: block,
           fftSize: IQ_FFT_SIZE,

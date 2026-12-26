@@ -42,7 +42,7 @@ export function VideoFeedHeaderActions({
         className={cn(
           "w-2 h-2 rounded-full",
           videoStatus === "streaming"
-            ? "bg-emerald-500 animate-pulse"
+            ? "bg-emerald-500"
             : "bg-line"
         )}
       />

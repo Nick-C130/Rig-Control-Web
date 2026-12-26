@@ -6,6 +6,8 @@ import { execSync } from 'child_process';
 import isDev from 'electron-is-dev';
 
 app.setName('RigControl Web');
+// On laptops with two GPUs, stay on the integrated one; this UI never needs the discrete GPU.
+app.commandLine.appendSwitch('force_low_power_gpu');
 if (process.platform === 'linux' && typeof (app as any).setDesktopFileName === 'function') {
   (app as any).setDesktopFileName('rigcontrol-web.desktop');
 }
@@ -170,7 +172,8 @@ async function createWindow() {
   // Only the first call may do this — a later call (macOS 'activate') would
   // try to rebind the already-listening HTTPS port and fail with EADDRINUSE.
   const appPath = isDev ? process.cwd() : app.getAppPath();
-  const userDataPath = isDev ? process.cwd() : app.getPath('userData');
+  // RCW_DATA_DIR lets a run-from-source launcher keep settings and logs outside the code folder.
+  const userDataPath = isDev ? process.env.RCW_DATA_DIR || process.cwd() : app.getPath('userData');
   if (!serverStarted) {
     serverStarted = true;
     serverPort = await startServer(appPath, userDataPath);
@@ -300,14 +303,17 @@ ipcMain.handle('get-fullscreen', (event) => {
 // dock-icon relaunch (see createWindow()'s serverStarted guard above).
 ipcMain.handle('save-text-file', async (event, { content, defaultFilename }: { content: string; defaultFilename: string }) => {
   const senderWin = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  const filters = /\.adi$/i.test(defaultFilename)
+    ? [{ name: 'ADIF log', extensions: ['adi'] }]
+    : [{ name: 'Text Files', extensions: ['txt'] }];
   const result = senderWin
     ? await dialog.showSaveDialog(senderWin, {
         defaultPath: defaultFilename,
-        filters: [{ name: 'Text Files', extensions: ['txt'] }],
+        filters,
       })
     : await dialog.showSaveDialog({
         defaultPath: defaultFilename,
-        filters: [{ name: 'Text Files', extensions: ['txt'] }],
+        filters,
       });
   if (result.canceled || !result.filePath) return { ok: false };
   try {

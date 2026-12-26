@@ -41,6 +41,12 @@ test.describe('Operating tools', () => {
       await expect(page.getByTestId('status-utc')).toContainText('UTC');
       await expect(page.getByTestId('status-tx')).toHaveText('RX');
 
+      await page.getByTestId('band-picker-open').click();
+      const picker = page.getByRole('dialog', { name: 'Band picker' });
+      await expect(picker).toBeVisible();
+      await picker.getByRole('button', { name: 'Close' }).click();
+      await expect(picker).toHaveCount(0);
+
       // Licence and radio power live in General Settings; the power slider reads in watts up to the class limit.
       await setLicence(page, 'foundation');
       const slider = page.getByTestId('rflevels-rfpower-slider');

@@ -31,6 +31,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useUiScale } from "./hooks/useUiScale";
 import { usePotaSpots } from "./hooks/usePotaSpots";
 import { useDxSpots } from "./hooks/useDxSpots";
+import { useLogbook } from "./hooks/useLogbook";
 import { useSolarData } from "./hooks/useSolarData";
 import { useRigctld } from "./hooks/useRigctld";
 import { useCWKeyer } from "./hooks/useCWKeyer";
@@ -186,9 +187,10 @@ export default function App() {
     [compactLayout.items, phoneLayout.items]
   );
 
+  // The Propagation panel rates bands from the same solar data.
   const hasSolarPanel = useMemo(() =>
-    compactLayout.items.some(i => i.panelType === 'solar') ||
-    phoneLayout.items.some(i => i.panelType === 'solar'),
+    compactLayout.items.some(i => i.panelType === 'solar' || i.panelType === 'propagation') ||
+    phoneLayout.items.some(i => i.panelType === 'solar' || i.panelType === 'propagation'),
     [compactLayout.items, phoneLayout.items]
   );
 
@@ -236,6 +238,8 @@ export default function App() {
     isPhoneSolarCollapsed, setIsPhoneSolarCollapsed,
     isCompactMufMapCollapsed, setIsCompactMufMapCollapsed,
     isPhoneMufMapCollapsed, setIsPhoneMufMapCollapsed,
+    isCompactPropagationCollapsed, setIsCompactPropagationCollapsed,
+    isPhonePropagationCollapsed, setIsPhonePropagationCollapsed,
     isCompactCwDecodeCollapsed, setIsCompactCwDecodeCollapsed,
     isPhoneCwDecodeCollapsed, setIsPhoneCwDecodeCollapsed,
     isCompactFt8DecodeCollapsed, setIsCompactFt8DecodeCollapsed,
@@ -478,6 +482,9 @@ export default function App() {
     return items.some(i => i.panelType === 'spots_wwff' || i.panelType === 'spots_combo');
   }, [isPhone, compactLayout.items, phoneLayout.items]);
 
+  // Spot ranges are measured from the location selected in the logbook.
+  const homeGrid = useLogbook(socket).state?.station.myGrid ?? "";
+
   const {
     potaPollRate, setPotaPollRate,
     potaMaxAge, setPotaMaxAge,
@@ -513,6 +520,7 @@ export default function App() {
     renderSotaSpotsTable,
     renderWwffSpotsTable,
   } = usePotaSpots({
+    homeGrid,
     socket,
     connected,
     status,
@@ -543,6 +551,7 @@ export default function App() {
     filteredDxSpots,
     renderDxSpotsTable,
   } = useDxSpots({
+    homeGrid,
     socket,
     connected,
     status,
@@ -837,6 +846,10 @@ export default function App() {
         testId: 'swr-trip-banner',
         action: { label: 'Clear', onClick: clearSwrTrip, testId: 'swr-trip-clear' },
       }
+    : connected && status?.radioResponding === false
+      ? status.serialPortPresent === false
+        ? { tone: 'red', text: 'USB serial port missing — plug the DigiRig back in', shortText: 'Serial port missing', testId: 'radio-silent-banner' }
+        : { tone: 'red', text: 'Radio not responding — check it is on and the CAT cable is seated', shortText: 'Radio not responding', testId: 'radio-silent-banner' }
     : status?.powerState === 'off'
       ? { tone: 'red', text: 'Radio powered down — Power on to resume', shortText: 'Radio powered down' }
       : operating.warnings.length > 0
@@ -1162,6 +1175,8 @@ export default function App() {
             setIsSolarCollapsed={setIsPhoneSolarCollapsed}
             isMufMapCollapsed={isPhoneMufMapCollapsed}
             setIsMufMapCollapsed={setIsPhoneMufMapCollapsed}
+            isPropagationCollapsed={isPhonePropagationCollapsed}
+            setIsPropagationCollapsed={setIsPhonePropagationCollapsed}
             isCwDecodeCollapsed={isPhoneCwDecodeCollapsed}
             setIsCwDecodeCollapsed={setIsPhoneCwDecodeCollapsed}
             isFt8DecodeCollapsed={isPhoneFt8DecodeCollapsed}
@@ -1347,6 +1362,8 @@ export default function App() {
             setIsSolarCollapsed={setIsCompactSolarCollapsed}
             isMufMapCollapsed={isCompactMufMapCollapsed}
             setIsMufMapCollapsed={setIsCompactMufMapCollapsed}
+            isPropagationCollapsed={isCompactPropagationCollapsed}
+            setIsPropagationCollapsed={setIsCompactPropagationCollapsed}
             compactLayout={compactLayout}
             setCompactLayout={setCompactLayout}
             isEditMode={isCompactEditMode}

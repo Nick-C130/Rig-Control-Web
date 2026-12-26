@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { Socket } from "socket.io-client";
 import type { LicenceClass, Band, Preset } from "../../utils/bandPlan";
 import type { TxMacros } from "../../hooks/useTxMacros";
 
@@ -9,7 +10,10 @@ export interface LicenceSettings {
 }
 
 export interface OperatingContextValue {
+  socket: Socket | null;
   connected: boolean;
+  /** The radio's power setting in watts, when it reports one. */
+  powerWatts: number | null;
   frequencyHz: number;
   mode: string;
   bandwidthHz: number;

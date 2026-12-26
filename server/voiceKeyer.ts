@@ -20,6 +20,8 @@ const TAIL_FRAMES = 12;
 /** Frames kept queued ahead of real time. */
 const LEAD_FRAMES = 3;
 
+type VoiceJob = NonNullable<ServerContext["voiceJob"]>;
+
 const VOICE_RIG_MODES = new Set(["USB", "LSB", "PKTUSB", "PKTLSB", "AM", "AMN", "FM", "FMN", "FM-D", "PKTFM"]);
 
 export const isValidSlot = (slot: unknown): slot is number =>
@@ -65,14 +67,16 @@ export function abortVoiceKeyer(ctx: ServerContext): void {
   const job = ctx.voiceJob;
   if (!job) return;
   ctx.voiceJob = null;
+  if (job.deadline) clearTimeout(job.deadline);
   broadcast(ctx);
   if (job.restore) void restoreMode(ctx, job.restore);
 }
 
-async function unkey(ctx: ServerContext, socketId: string): Promise<void> {
+/** Unkeys if this clip still holds PTT; a manual press or a newer clip has its own owner. */
+async function unkey(ctx: ServerContext, owner: string): Promise<void> {
   // Loaded lazily: rigComm imports this module.
   const { releasePttForSocket } = await import("./rigComm.ts");
-  await releasePttForSocket(ctx, socketId);
+  await releasePttForSocket(ctx, owner);
 }
 
 /** Stops the clip and unkeys the radio. */
@@ -80,7 +84,7 @@ export async function stopVoiceKeyer(ctx: ServerContext): Promise<void> {
   const job = ctx.voiceJob;
   if (!job) return;
   abortVoiceKeyer(ctx);
-  await unkey(ctx, job.socketId);
+  await unkey(ctx, job.owner);
 }
 
 /**
@@ -112,63 +116,78 @@ export function voiceRefusal(ctx: ServerContext): string | null {
   if (ctx.audioStatus !== "playing" || !ctx.audioOutputProcess) {
     return "Start backend audio (Audio Settings) with the radio's sound card as output first.";
   }
-  if (ctx.voiceJob) return "A voice clip is already playing.";
   if (ctx.lastStatus.ptt) return "The radio is already transmitting.";
   return null;
 }
 
+let clipCount = 0;
+/** Margin before a clip whose audio output has stalled or died is cut off. */
+const DEADLINE_MARGIN_MS = 1000;
+
 export async function playClip(ctx: ServerContext, socketId: string, dir: string, slot: number): Promise<string | null> {
-  if (ctx.voiceRestore) await ctx.voiceRestore;
-  const refusal = voiceRefusal(ctx);
-  if (refusal) return refusal;
+  if (ctx.voiceJob) return "A voice clip is already playing.";
   let pcm: Buffer;
   try { pcm = fs.readFileSync(clipPath(dir, slot)); } catch { return "Nothing recorded in that slot."; }
 
-  const job = {
-    socketId, slot, frames: toFrames(pcm), next: 0, startedAt: null as number | null,
-    restore: rearAudioSwitch(ctx),
+  // Claimed before any waiting, so Stop, a disconnect or a PTT press always finds something to cancel.
+  const job: VoiceJob = {
+    socketId, owner: `voice:${++clipCount}`, deadline: null, slot,
+    frames: toFrames(pcm), next: 0, startedAt: null, restore: null,
   };
   ctx.voiceJob = job;
-  // Claim PTT before the rig round trip so a disconnect mid-command still unkeys.
-  ctx.pttOwnerSocketId = socketId;
   broadcast(ctx);
+  // Takes its turn with set-ptt, so the two never switch mode or key at the same time.
+  const keyed = ctx.pttChain.then(() => keyClip(ctx, job));
+  ctx.pttChain = keyed.then(() => {}, () => {});
+  return keyed;
+}
+
+async function keyClip(ctx: ServerContext, job: VoiceJob): Promise<string | null> {
+  const cancelled = () => ctx.voiceJob !== job;
+  const fail = async (reason: string) => {
+    if (!cancelled()) abortVoiceKeyer(ctx);
+    await unkey(ctx, job.owner);
+    return reason;
+  };
+  if (ctx.voiceRestore) await ctx.voiceRestore;
+  if (cancelled()) return null;
+  const refusal = voiceRefusal(ctx);
+  if (refusal) return fail(refusal);
+
+  job.restore = rearAudioSwitch(ctx);
+  ctx.pttOwnerSocketId = job.owner;
   try {
     if (job.restore) {
       const switched = await setRigMode(ctx, job.restore.to);
-      if (ctx.voiceJob !== job) {
+      if (cancelled()) {
         // Stopped while switching; restore again in case that ran before the switch did.
         await restoreMode(ctx, job.restore);
-        await unkey(ctx, socketId);
+        await unkey(ctx, job.owner);
         return null;
       }
-      if (switched !== job.restore.to) {
-        abortVoiceKeyer(ctx);
-        await unkey(ctx, socketId);
-        return "Could not switch the radio to data mode (U-D/L-D) for the clip.";
-      }
+      if (switched !== job.restore.to) return fail("Could not switch the radio to data mode (U-D/L-D) for the clip.");
     }
     await ctx.sendToRig("T 1", true, true);
     const keyed = (await ctx.sendToRig("t", true, true)) === "1";
-    if (ctx.voiceJob !== job) {
-      // Stopped while keying. Unless a manual PTT took over, make sure the radio is released.
-      await unkey(ctx, socketId);
+    if (cancelled()) {
+      await unkey(ctx, job.owner);
       return null;
     }
-    if (!keyed) {
-      abortVoiceKeyer(ctx);
-      await unkey(ctx, socketId);
-      return "The radio did not key.";
-    }
+    if (!keyed) return fail("The radio did not key.");
     ctx.lastStatus = { ...ctx.lastStatus, ptt: true };
     ctx.outboundJitterBuffer = [];
     job.startedAt = Date.now();
+    // The audio timer normally ends the clip. This ends it if that timer or its device has died.
+    job.deadline = setTimeout(() => {
+      if (!cancelled()) void stopVoiceKeyer(ctx);
+    }, job.frames.length * 20 + DEADLINE_MARGIN_MS);
     ctx.io.emit("rig-status", ctx.lastStatus);
     return null;
   } catch (err) {
     vlog(`[VOICE] Failed to key: ${err}`);
-    abortVoiceKeyer(ctx);
-    await unkey(ctx, socketId);
-    return "Failed to key the radio.";
+    const stopped = cancelled();
+    await fail("");
+    return stopped ? null : "Failed to key the radio.";
   }
 }
 

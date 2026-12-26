@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { Socket } from "socket.io-client";
 import { cn } from "../utils";
 import { POTA_BANDS } from "../constants";
@@ -7,6 +7,8 @@ import { useHuntedSpots } from "./useHuntedSpots";
 import { HuntedCheckbox, HuntedHeaderCell } from "../components/HuntedCheckbox";
 import { bandOfKhz, type HuntedCurrent } from "../utils/huntedSpots";
 import type { PotaSpot, SotaSpot, WwffSpot, RigStatus } from "../types";
+import { formatRange, sortByRange, spotRange, type SpotRange } from "../utils/spotRange";
+import { gridToLatLon, type LatLon } from "../utils/propagation";
 
 interface UsePotaSpotsOptions {
   socket: Socket | null;
@@ -21,6 +23,8 @@ interface UsePotaSpotsOptions {
   sotaEnabled: boolean;
   wwffEnabled: boolean;
   callsign?: string;
+  /** Grid of the selected station location, for the Range column. */
+  homeGrid?: string;
 }
 
 const ALL_SPOT_MODES = ['SSB', 'CW', 'FT8', 'FT4'];
@@ -74,6 +78,12 @@ export const wwffAccessors: SpotAccessors<WwffSpot> = {
   freqKhz: (s) => s.frequency_khz,
   modeOf: (s) => s.mode,
 };
+
+export const potaRange = (home: LatLon | null, s: PotaSpot) =>
+  spotRange(home, { call: s.activator, latitude: s.latitude, longitude: s.longitude, grid: s.grid6 || s.grid4 });
+export const sotaRange = (home: LatLon | null, s: SotaSpot) => spotRange(home, { call: s.activatorCallsign });
+export const wwffRange = (home: LatLon | null, s: WwffSpot) =>
+  spotRange(home, { call: s.activator, latitude: s.latitude, longitude: s.longitude });
 
 // What an "Already Hunted" mark (#138) is tied to, per spot type: the station is marked for one
 // UTC day, band, mode and park/summit/reference, and the mark clears when any of them changes.
@@ -176,8 +186,8 @@ interface UseSpotSourceOptions<T> {
   fetchUrl: string;
   logPrefix: string;
   verboseRef: React.MutableRefObject<boolean>;
-  initialSortCol: string;
   accessors: SpotAccessors<T>;
+  rangeOf: (spot: T) => SpotRange | null;
   status: RigStatus;
   inputVfoA: string;
   inputVfoB: string;
@@ -193,8 +203,8 @@ function useSpotSource<T>({
   fetchUrl,
   logPrefix,
   verboseRef,
-  initialSortCol,
   accessors,
+  rangeOf,
   status,
   inputVfoA,
   inputVfoB,
@@ -204,8 +214,8 @@ function useSpotSource<T>({
   const [modeFilter, setModeFilter] = useState<string[]>(ALL_SPOT_MODES);
   const [bandFilter, setBandFilter] = useState<string[]>(() => POTA_BANDS.map(b => b.label));
   const [spots, setSpots] = useState<T[]>([]);
-  const [sortCol, setSortCol] = useState<string | null>(initialSortCol);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc' | 'api'>('desc');
+  const [sortCol, setSortCol] = useState<string | null>('range');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc' | 'api'>('asc');
 
   useEffect(() => {
     if (!enabled) {
@@ -255,8 +265,10 @@ function useSpotSource<T>({
   }, [spots, maxAge, modeFilter, bandFilter]);
 
   const sortedSpots = useMemo(
-    () => sortSpots(filteredSpots, sortCol, sortDir),
-    [filteredSpots, sortCol, sortDir]
+    () => sortCol === 'range' && sortDir !== 'api'
+      ? sortByRange(filteredSpots, rangeOf, accessors.timeMs, sortDir)
+      : sortSpots(filteredSpots, sortCol, sortDir),
+    [filteredSpots, sortCol, sortDir, rangeOf, accessors]
   );
 
   const matchedSpotIds = useMemo(() => {
@@ -306,6 +318,7 @@ export function usePotaSpots({
   sotaEnabled,
   wwffEnabled,
   callsign = "",
+  homeGrid = "",
 }: UsePotaSpotsOptions) {
   const ns = (key: string) =>
     callsign ? `${callsign.toUpperCase()}:${key}` : key;
@@ -326,13 +339,18 @@ export function usePotaSpots({
     return () => { socket.off("debug-flags", onDebugFlags); };
   }, [socket]);
 
+  const home = useMemo(() => gridToLatLon(homeGrid), [homeGrid]);
+  const potaRangeOf = useCallback((spot: PotaSpot) => potaRange(home, spot), [home]);
+  const sotaRangeOf = useCallback((spot: SotaSpot) => sotaRange(home, spot), [home]);
+  const wwffRangeOf = useCallback((spot: WwffSpot) => wwffRange(home, spot), [home]);
+
   const pota = useSpotSource<PotaSpot>({
     enabled: potaEnabled,
-    fetchUrl: "https://api.pota.app/spot/",
+    fetchUrl: "https://api.pota.app/spot/activator",
     logPrefix: "pota",
     verboseRef: spotsVerboseRef,
-    initialSortCol: "spotTime",
     accessors: potaAccessors,
+    rangeOf: potaRangeOf,
     status, inputVfoA, inputVfoB,
   });
   const sota = useSpotSource<SotaSpot>({
@@ -341,8 +359,8 @@ export function usePotaSpots({
     fetchUrl: "https://api2.sota.org.uk/api/spots/-1/all",
     logPrefix: "sota",
     verboseRef: spotsVerboseRef,
-    initialSortCol: "timeStamp",
     accessors: sotaAccessors,
+    rangeOf: sotaRangeOf,
     status, inputVfoA, inputVfoB,
   });
   const wwff = useSpotSource<WwffSpot>({
@@ -350,8 +368,8 @@ export function usePotaSpots({
     fetchUrl: "https://spots.wwff.co/static/spots.json",
     logPrefix: "wwff",
     verboseRef: spotsVerboseRef,
-    initialSortCol: "spot_time",
     accessors: wwffAccessors,
+    rangeOf: wwffRangeOf,
     status, inputVfoA, inputVfoB,
   });
 
@@ -461,6 +479,7 @@ export function usePotaSpots({
             { key: 'frequency', label: 'Frequency', width: '' },
             { key: 'mode', label: 'Mode', width: '' },
             { key: 'locationDesc', label: 'Location', width: 'w-full' },
+            { key: 'range', label: 'Range', width: '' },
             { key: 'spotTime', label: 'Age', width: '' },
           ] as const).map(({ key, label, width }) => (
             <th
@@ -479,7 +498,7 @@ export function usePotaSpots({
       <tbody>
         {pota.displayedSpots.length === 0 ? (
           <tr>
-            <td colSpan={6} className="px-2 py-4 text-center text-faint italic">
+            <td colSpan={7} className="px-2 py-4 text-center text-faint italic">
               No POTA spots in the last {pota.maxAge} min...
             </td>
           </tr>
@@ -488,7 +507,7 @@ export function usePotaSpots({
             <React.Fragment key={isPinned ? `pinned-${spot.spotId}` : String(spot.spotId)}>
               {!isPinned && index > 0 && pota.displayedSpots[index - 1].isPinned && (
                 <tr>
-                  <td colSpan={6} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
+                  <td colSpan={7} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
                     — on frequency —
                   </td>
                 </tr>
@@ -524,6 +543,7 @@ export function usePotaSpots({
                     ? `${spot.locationDesc} · ${spot.reference} · ${spot.name}`
                     : `${spot.locationDesc} · ${spot.reference}`}
                 </td>
+                <td className="px-2 py-1 text-muted whitespace-nowrap">{formatRange(potaRangeOf(spot))}</td>
                 <td className="px-2 py-1 text-muted whitespace-nowrap">{formatSpotAge(potaAccessors.timeMs(spot))}</td>
               </tr>
             </React.Fragment>
@@ -543,6 +563,7 @@ export function usePotaSpots({
             { key: 'frequency', label: 'Frequency', width: '' },
             { key: 'mode', label: 'Mode', width: '' },
             { key: 'summitCode', label: 'Location', width: 'w-full' },
+            { key: 'range', label: 'Range', width: '' },
             { key: 'timeStamp', label: 'Age', width: '' },
           ] as const).map(({ key, label, width }) => (
             <th
@@ -561,7 +582,7 @@ export function usePotaSpots({
       <tbody>
         {sota.displayedSpots.length === 0 ? (
           <tr>
-            <td colSpan={6} className="px-2 py-4 text-center text-faint italic">
+            <td colSpan={7} className="px-2 py-4 text-center text-faint italic">
               No SOTA spots in the last {sota.maxAge} min...
             </td>
           </tr>
@@ -570,7 +591,7 @@ export function usePotaSpots({
             <React.Fragment key={isPinned ? `pinned-${spot.id}` : String(spot.id)}>
               {!isPinned && index > 0 && sota.displayedSpots[index - 1].isPinned && (
                 <tr>
-                  <td colSpan={6} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
+                  <td colSpan={7} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
                     — on frequency —
                   </td>
                 </tr>
@@ -602,6 +623,7 @@ export function usePotaSpots({
                 </td>
                 <td className="px-2 py-1 text-ink whitespace-nowrap">{spot.mode}</td>
                 <td className="px-2 py-1 text-muted">{spot.associationCode}/{spot.summitCode}</td>
+                <td className="px-2 py-1 text-muted whitespace-nowrap">{formatRange(sotaRangeOf(spot))}</td>
                 <td className="px-2 py-1 text-muted whitespace-nowrap">{formatSpotAge(sotaAccessors.timeMs(spot))}</td>
               </tr>
             </React.Fragment>
@@ -621,6 +643,7 @@ export function usePotaSpots({
             { key: 'frequency_khz', label: 'Frequency', width: '' },
             { key: 'mode', label: 'Mode', width: '' },
             { key: 'reference', label: 'Location', width: 'w-full' },
+            { key: 'range', label: 'Range', width: '' },
             { key: 'spot_time', label: 'Age', width: '' },
           ] as const).map(({ key, label, width }) => (
             <th
@@ -639,7 +662,7 @@ export function usePotaSpots({
       <tbody>
         {wwff.displayedSpots.length === 0 ? (
           <tr>
-            <td colSpan={6} className="px-2 py-4 text-center text-faint italic">
+            <td colSpan={7} className="px-2 py-4 text-center text-faint italic">
               No WWFF spots in the last {wwff.maxAge} min...
             </td>
           </tr>
@@ -648,7 +671,7 @@ export function usePotaSpots({
             <React.Fragment key={isPinned ? `pinned-${spot.id}` : String(spot.id)}>
               {!isPinned && index > 0 && wwff.displayedSpots[index - 1].isPinned && (
                 <tr>
-                  <td colSpan={6} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
+                  <td colSpan={7} className="px-2 py-1 text-center text-[0.5rem] uppercase tracking-widest text-faint border-t-2 border-line">
                     — on frequency —
                   </td>
                 </tr>
@@ -680,6 +703,7 @@ export function usePotaSpots({
                 </td>
                 <td className="px-2 py-1 text-ink whitespace-nowrap">{spot.mode}</td>
                 <td className="px-2 py-1 text-muted">{spot.reference} · {spot.reference_name}</td>
+                <td className="px-2 py-1 text-muted whitespace-nowrap">{formatRange(wwffRangeOf(spot))}</td>
                 <td className="px-2 py-1 text-muted whitespace-nowrap">{formatSpotAge(wwffAccessors.timeMs(spot))}</td>
               </tr>
             </React.Fragment>

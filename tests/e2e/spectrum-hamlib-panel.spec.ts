@@ -72,9 +72,13 @@ test.describe('SpectrumHamlibPanel via synthetic UDP', () => {
     // Fill+settle port first, then address last: each field's onBlur fires
     // its own save-settings round trip, and the resulting settings-data
     // echo can otherwise race and clobber whichever field was edited second.
-    await portInput.fill(String(MULTICAST_PORT));
-    await portInput.blur();
-    await expect(portInput).toHaveValue(String(MULTICAST_PORT));
+    // The echo carries the same port as the field already shows, so there is nothing to wait for:
+    // if it lands after the fill it puts 4531 back, and the edit is simply made again.
+    await expect(async () => {
+      await portInput.fill(String(MULTICAST_PORT));
+      await portInput.blur();
+      await expect(portInput).toHaveValue(String(MULTICAST_PORT), { timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
     const addrInput = page.locator(
       'div.flex.items-center.justify-between.gap-3:has(label:text-is("Multicast Address")) input',
     );

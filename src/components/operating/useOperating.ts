@@ -57,7 +57,9 @@ export function useOperating(o: Options): OperatingContextValue {
   );
 
   return {
+    socket: o.socket,
     connected: o.connected,
+    powerWatts: o.connected && o.rfPower !== undefined && Number.isFinite(o.rfPower) ? Math.round(o.rfPower * radioMaxWatts) : null,
     frequencyHz,
     mode,
     bandwidthHz,

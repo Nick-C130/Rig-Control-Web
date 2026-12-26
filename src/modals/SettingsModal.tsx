@@ -1,3 +1,4 @@
+import G90Setup from "../components/G90Setup";
 import React, { lazy, Suspense, useMemo } from "react";
 import type { Socket } from "socket.io-client";
 import {
@@ -238,13 +239,15 @@ function SettingsModal({
             </p>
           </div>
         )}
+        <G90Setup socket={socket} setRigctldSettings={setRigctldSettings} handlePollRateChange={handlePollRateChange} />
         <div className="space-y-1">
           <label htmlFor="rig-model-select" className="text-[0.625rem] uppercase text-muted">Rig Model (Hamlib Rig #)</label>
           <SearchableSelect
             id="rig-model-select"
             options={radioOptions}
             value={rigctldSettings.rigNumber}
-            onChange={(val) => setRigctldSettings(prev => ({ ...prev, rigNumber: val }))}
+            // The G90 only talks at 19200, so picking it sets the speed too.
+            onChange={(val) => setRigctldSettings(prev => ({ ...prev, rigNumber: val, ...(val === "3088" ? { serialPortSpeed: "19200" } : {}) }))}
             placeholder="Select a Radio..."
           />
         </div>

@@ -43,15 +43,21 @@ export function sanitizeCm108Path(value: unknown, fallback = CM108_AUTO): string
   return isValidCm108Path(value) ? value : fallback;
 }
 
+// Icom-style CI-V address override (`rigctld -c`), found by autodetect. "" = the driver's default.
+export function sanitizeCivAddress(value: unknown, fallback = ""): string {
+  return typeof value === "string" && (value === "" || /^0x[0-9a-fA-F]{2}$/.test(value)) ? value : fallback;
+}
+
 // Returns `incoming` with the PTT fields it carries replaced by validated values (falling back
 // to the current ones), leaving every other field untouched.
 export function sanitizePttSettings<T extends object>(
   incoming: T,
-  current: { pttType: PttType; pttFile: string; pttGpio: number },
+  current: { pttType: PttType; pttFile: string; pttGpio: number; civAddress?: string },
 ): T {
   const out = { ...incoming } as Record<string, unknown>;
   if ("pttType" in out) out.pttType = sanitizePttType(out.pttType, current.pttType);
   if ("pttFile" in out) out.pttFile = sanitizeCm108Path(out.pttFile, current.pttFile);
   if ("pttGpio" in out) out.pttGpio = sanitizeCm108Gpio(out.pttGpio, current.pttGpio);
+  if ("civAddress" in out) out.civAddress = sanitizeCivAddress(out.civAddress, current.civAddress);
   return out as T;
 }

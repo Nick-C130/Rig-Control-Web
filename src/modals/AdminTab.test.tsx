@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import AdminTab, { formatDuration, formatUptime } from './AdminTab';
+import { FakeSocket } from '../../tests/helpers/fakeSocket';
 
 describe('formatUptime', () => {
   it('formats sub-minute durations as seconds only', () => {
@@ -30,26 +31,9 @@ describe('formatDuration', () => {
   });
 });
 
-function makeFakeSocket() {
-  const listeners = new Map<string, Set<(...args: any[]) => void>>();
-  return {
-    on: vi.fn((event: string, handler: (...args: any[]) => void) => {
-      if (!listeners.has(event)) listeners.set(event, new Set());
-      listeners.get(event)!.add(handler);
-    }),
-    off: vi.fn((event: string, handler: (...args: any[]) => void) => {
-      listeners.get(event)?.delete(handler);
-    }),
-    emit: vi.fn(),
-    __emitServerEvent(event: string, data: unknown) {
-      listeners.get(event)?.forEach((h) => h(data));
-    },
-  } as any;
-}
-
-function seedOneUser(socket: ReturnType<typeof makeFakeSocket>) {
+function seedOneUser(socket: FakeSocket) {
   act(() => {
-    socket.__emitServerEvent('admin:users-list', {
+    socket.serverEmit('admin:users-list', {
       users: [{ callsign: 'N0CALL', role: 'regular', mustChangePassword: false, createdAt: '', createdBy: '' }],
     });
   });
@@ -57,8 +41,8 @@ function seedOneUser(socket: ReturnType<typeof makeFakeSocket>) {
 
 describe('AdminTab mutation double-click guard', () => {
   it('does not emit a second admin:modify-user when Role is clicked again before the response arrives', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
     seedOneUser(socket);
 
     const roleBtn = screen.getByTitle('Toggle role');
@@ -71,8 +55,8 @@ describe('AdminTab mutation double-click guard', () => {
   });
 
   it('re-enables mutation buttons once admin:op-result arrives', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
     seedOneUser(socket);
 
     const roleBtn = screen.getByTitle('Toggle role');
@@ -80,17 +64,17 @@ describe('AdminTab mutation double-click guard', () => {
     expect(roleBtn).toBeDisabled();
 
     act(() => {
-      socket.__emitServerEvent('admin:op-result', { ok: true });
+      socket.serverEmit('admin:op-result', { ok: true });
     });
 
     expect(roleBtn).not.toBeDisabled();
   });
 
   it('disables an unrelated mutation button (Kick) while another operation is pending', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
     act(() => {
-      socket.__emitServerEvent('admin:sessions-list', {
+      socket.serverEmit('admin:sessions-list', {
         sessions: [{ socketId: 's1', callsign: 'N0CALL', role: 'regular', ip: '1.2.3.4', connectedAt: Date.now() }],
       });
     });
@@ -109,8 +93,8 @@ describe('AdminTab mutation double-click guard', () => {
   it('does not stay stuck disabled forever if no admin:op-result ever arrives (timeout fallback)', () => {
     vi.useFakeTimers();
     try {
-      const socket = makeFakeSocket();
-      render(<AdminTab socket={socket} callsign="ADMIN" />);
+      const socket = new FakeSocket();
+      render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
       seedOneUser(socket);
 
       const roleBtn = screen.getByTitle('Toggle role');
@@ -135,9 +119,9 @@ describe('AdminTab header text (#136)', () => {
   });
 
   it('seeds the input from the server, limits it to 50 chars, and emits the trimmed draft on Save', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:system-info', sysInfo('Old name')));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:system-info', sysInfo('Old name')));
 
     const input = screen.getByTestId('admin-header-text-input') as HTMLInputElement;
     expect(input.value).toBe('Old name');
@@ -152,9 +136,9 @@ describe('AdminTab header text (#136)', () => {
   });
 
   it('keeps Save disabled until the draft differs, and Clear emits an empty string', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:system-info', sysInfo('Shack')));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:system-info', sysInfo('Shack')));
 
     expect((screen.getByTestId('admin-header-text-save') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('admin-header-text-clear'));
@@ -171,9 +155,9 @@ describe('AdminTab single-session toggle (#130)', () => {
   });
 
   it('reflects the server state and emits admin:set-single-session once per click', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:system-info', sysInfo(false)));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:system-info', sysInfo(false)));
 
     const box = screen.getByLabelText(/Limit each user to one active session/) as HTMLInputElement;
     expect(box.checked).toBe(false);
@@ -187,9 +171,9 @@ describe('AdminTab single-session toggle (#130)', () => {
   });
 
   it('shows checked when the server reports the limit enabled', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:system-info', sysInfo(true)));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:system-info', sysInfo(true)));
 
     expect((screen.getByLabelText(/Limit each user to one active session/) as HTMLInputElement).checked).toBe(true);
   });
@@ -199,18 +183,18 @@ describe('AdminTab software updates (#139)', () => {
   const info = (over: Record<string, unknown> = {}) => ({
     enabled: true, currentVersion: '1.5.2', available: false, latestVersion: null, url: null, checkedAt: null, error: null, ...over,
   });
-  const emitted = (socket: any, event: string) => socket.emit.mock.calls.filter((c: any[]) => c[0] === event);
+  const emitted = (socket: FakeSocket, event: string) => socket.emit.mock.calls.filter((c: any[]) => c[0] === event);
 
   it('asks for the update state on mount', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
     expect(emitted(socket, 'admin:get-update-info')).toHaveLength(1);
   });
 
   it('shows the release link when an update is available', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info({
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info({
       available: true, latestVersion: '1.6.0', url: 'https://github.com/jbdubbs/Rig-Control-Web/releases/tag/v1.6.0', checkedAt: 1,
     })));
     expect(screen.getByTestId('admin-update-available').textContent).toContain('1.6.0');
@@ -218,36 +202,36 @@ describe('AdminTab software updates (#139)', () => {
   });
 
   it('shows up to date once a check has run with no newer release', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 1 })));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 1 })));
     expect(screen.getByTestId('admin-update-current')).toBeTruthy();
   });
 
   it('shows the last error', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 1, error: 'GitHub returned HTTP 403' })));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 1, error: 'GitHub returned HTTP 403' })));
     expect(screen.getByTestId('admin-update-error').textContent).toContain('403');
   });
 
   it('Check now emits once and is disabled until the server answers', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info()));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info()));
     const btn = screen.getByTestId('admin-update-check-now') as HTMLButtonElement;
     fireEvent.click(btn);
     fireEvent.click(btn);
     expect(emitted(socket, 'admin:check-for-updates')).toHaveLength(1);
     expect(btn.disabled).toBe(true);
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 2 })));
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 2 })));
     expect(btn.disabled).toBe(false);
   });
 
   it('the disable checkbox reflects state and emits the inverse once per click', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info()));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info()));
     const box = screen.getByTestId('admin-update-disable') as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);
@@ -258,33 +242,33 @@ describe('AdminTab software updates (#139)', () => {
   });
 
   it('shows checked and disables Check now when checks are off', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info({ enabled: false })));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info({ enabled: false })));
     expect((screen.getByTestId('admin-update-disable') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByTestId('admin-update-check-now') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('tells the admin when Check now was throttled, and re-enables the button', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 1 })));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 1 })));
     const btn = screen.getByTestId('admin-update-check-now') as HTMLButtonElement;
     fireEvent.click(btn);
     expect(screen.queryByTestId('admin-update-throttled')).toBeNull();
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 1, throttledForMs: 42_300 })));
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 1, throttledForMs: 42_300 })));
     expect(screen.getByTestId('admin-update-throttled').textContent).toBe('Checked recently. Try again in 43 s.');
     expect(btn.disabled).toBe(false);
   });
 
   it('clears the throttle message on the next real result or click', () => {
-    const socket = makeFakeSocket();
-    render(<AdminTab socket={socket} callsign="ADMIN" />);
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 1, throttledForMs: 5_000 })));
+    const socket = new FakeSocket();
+    render(<AdminTab socket={socket.asSocket()} callsign="ADMIN" />);
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 1, throttledForMs: 5_000 })));
     expect(screen.getByTestId('admin-update-throttled')).toBeTruthy();
     fireEvent.click(screen.getByTestId('admin-update-check-now'));
     expect(screen.queryByTestId('admin-update-throttled')).toBeNull();
-    act(() => socket.__emitServerEvent('admin:update-info', info({ checkedAt: 2 })));
+    act(() => socket.serverEmit('admin:update-info', info({ checkedAt: 2 })));
     expect(screen.queryByTestId('admin-update-throttled')).toBeNull();
   });
 });

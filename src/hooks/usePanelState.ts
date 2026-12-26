@@ -36,6 +36,9 @@ export function usePanelState(callsign = "") {
   const [isCompactMufMapCollapsed, setIsCompactMufMapCollapsed] = usePersistedCollapsed(ns, "compact-mufmap-collapsed", "mufmap-collapsed", true, callsign);
   const [isPhoneMufMapCollapsed, setIsPhoneMufMapCollapsed] = usePersistedCollapsed(ns, "phone-mufmap-collapsed", null, false, callsign);
 
+  const [isCompactPropagationCollapsed, setIsCompactPropagationCollapsed] = usePersistedCollapsed(ns, "compact-propagation-collapsed", null, false, callsign);
+  const [isPhonePropagationCollapsed, setIsPhonePropagationCollapsed] = usePersistedCollapsed(ns, "phone-propagation-collapsed", null, false, callsign);
+
   const [isCompactCwDecodeCollapsed, setIsCompactCwDecodeCollapsed] = usePersistedCollapsed(ns, "compact-cwdecode-collapsed", "cwdecode-collapsed", false, callsign);
   const [isPhoneCwDecodeCollapsed, setIsPhoneCwDecodeCollapsed] = usePersistedCollapsed(ns, "phone-cwdecode-collapsed", null, false, callsign);
 
@@ -75,6 +78,8 @@ export function usePanelState(callsign = "") {
     isPhoneSolarCollapsed, setIsPhoneSolarCollapsed,
     isCompactMufMapCollapsed, setIsCompactMufMapCollapsed,
     isPhoneMufMapCollapsed, setIsPhoneMufMapCollapsed,
+    isCompactPropagationCollapsed, setIsCompactPropagationCollapsed,
+    isPhonePropagationCollapsed, setIsPhonePropagationCollapsed,
     isCompactCwDecodeCollapsed, setIsCompactCwDecodeCollapsed,
     isPhoneCwDecodeCollapsed, setIsPhoneCwDecodeCollapsed,
     isCompactFt8DecodeCollapsed, setIsCompactFt8DecodeCollapsed,

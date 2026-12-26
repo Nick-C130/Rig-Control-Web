@@ -1,4 +1,5 @@
 import { useContext, useState } from "react";
+import { createPortal } from "react-dom";
 import { Pencil, Square, Star, Trash2 } from "lucide-react";
 import { cn } from "../../utils";
 import {
@@ -6,6 +7,7 @@ import {
 } from "../../utils/bandPlan";
 import { OperatingContext } from "./OperatingContext";
 import BandBar from "./BandBar";
+import BandPickerDialog from "../BandPickerDialog";
 import MacroEditor from "./MacroEditor";
 
 const chip = "px-2 py-1 rounded border text-xs font-bold disabled:opacity-40";
@@ -15,6 +17,7 @@ export default function OperatingTools() {
   const ctx = useContext(OperatingContext);
   const [showPresets, setShowPresets] = useState(false);
   const [editPresets, setEditPresets] = useState(false);
+  const [showBandPicker, setShowBandPicker] = useState(false);
   if (!ctx) return null;
   const { connected, frequencyHz, mode, licence, macros, presets, setPresets } = ctx;
   const current = bandForFreq(frequencyHz);
@@ -44,7 +47,19 @@ export default function OperatingTools() {
             className={cn(chip, current?.id === b.id ? "bg-emerald-500 border-emerald-500 text-white" : "bg-app border-line hover:border-emerald-500/50")}
           >{b.label}</button>
         ))}
+        <button type="button" onClick={() => setShowBandPicker(true)} data-testid="band-picker-open" className={cn(chip, "ml-auto bg-app border-line hover:border-emerald-500/50")}>
+          Band picker
+        </button>
       </div>
+      {showBandPicker && createPortal(
+        <BandPickerDialog
+          socket={ctx.socket}
+          currentPowerWatts={ctx.powerWatts}
+          onClose={() => setShowBandPicker(false)}
+          onPick={ctx.goTo}
+        />,
+        document.body,
+      )}
 
       <div className="space-y-1">
         <button type="button" onClick={() => setShowPresets(v => !v)} aria-expanded={showPresets} className="flex items-center gap-1 text-xs font-bold text-muted hover:text-ink">

@@ -221,22 +221,12 @@ function SpectrumHamlibPanel({
       const data = latestSpectrumRef.current;
       const specCanvas = spectrumCanvasRef.current;
       const wfCanvas = waterfallCanvasRef.current;
-      if (!specCanvas || !wfCanvas) {
-        animFrameRef.current = requestAnimationFrame(draw);
-        return;
-      }
+      if (!specCanvas || !wfCanvas) return;
 
       const w = specCanvas.width;
 
-      if (!data || data.amplitudes.length === 0 || !connected || !spectrumEnabled) {
-        animFrameRef.current = requestAnimationFrame(draw);
-        return;
-      }
-
-      if (data.timestamp === lastDrawnTimestampRef.current) {
-        animFrameRef.current = requestAnimationFrame(draw);
-        return;
-      }
+      if (!data || data.amplitudes.length === 0 || !connected || !spectrumEnabled) return;
+      if (data.timestamp === lastDrawnTimestampRef.current) return;
       lastDrawnTimestampRef.current = data.timestamp;
 
       const ampRange = data.maxLevel - data.minLevel || 1;
@@ -311,13 +301,29 @@ function SpectrumHamlibPanel({
           scrollCanvasDown(wfCtx, w, wh, rowBuf);
         }
       }
-
-      animFrameRef.current = requestAnimationFrame(draw);
     };
 
-    animFrameRef.current = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(animFrameRef.current);
-  }, [isCollapsed, colorMapId, connected, spectrumEnabled, latestSpectrumRef, waterfallHistoryRef, spectrumHeight, waterfallHeight]);
+    // Draw only when there is something new, not on every display refresh: an idle
+    // requestAnimationFrame loop keeps the CPU and GPU awake and costs battery.
+    // One frame is requested per batch of events; useSpectrum's own listener has
+    // stored the data by the time it runs.
+    let pending = false;
+    const schedule = () => {
+      if (pending) return;
+      pending = true;
+      animFrameRef.current = requestAnimationFrame(() => {
+        pending = false;
+        draw();
+      });
+    };
+
+    schedule(); // repaint now after a mount, resize or color map change
+    socket?.on("spectrum-data", schedule);
+    return () => {
+      socket?.off("spectrum-data", schedule);
+      cancelAnimationFrame(animFrameRef.current);
+    };
+  }, [isCollapsed, colorMapId, connected, spectrumEnabled, latestSpectrumRef, waterfallHistoryRef, spectrumHeight, waterfallHeight, socket]);
 
   const freqAxisContent = (() => {
     const data = latestSpectrumRef.current;
