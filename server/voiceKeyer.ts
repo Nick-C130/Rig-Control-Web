@@ -9,6 +9,7 @@ import path from "path";
 import type { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
 import { vlogAudio as vlog } from "./vlog.ts";
+import { rearAudioSwitch, restoreMode, setRigMode } from "./rearAudio.ts";
 
 export const VOICE_SLOTS = 8;
 export const FRAME_BYTES = 960 * 2; // 20 ms
@@ -56,11 +57,16 @@ export function toFrames(pcm: Buffer): Buffer[] {
 const broadcast = (ctx: ServerContext) =>
   ctx.io.emit("voice-keyer:state", { playing: ctx.voiceJob ? ctx.voiceJob.slot : null });
 
-/** Drops the clip without touching PTT, for callers that key or unkey the radio themselves. */
+/**
+ * Drops the clip, for callers that key or unkey the radio themselves. PTT is only touched when the
+ * clip had switched mode, which then has to be undone.
+ */
 export function abortVoiceKeyer(ctx: ServerContext): void {
-  if (!ctx.voiceJob) return;
+  const job = ctx.voiceJob;
+  if (!job) return;
   ctx.voiceJob = null;
   broadcast(ctx);
+  if (job.restore) void restoreMode(ctx, job.restore);
 }
 
 async function unkey(ctx: ServerContext, socketId: string): Promise<void> {
@@ -112,17 +118,35 @@ export function voiceRefusal(ctx: ServerContext): string | null {
 }
 
 export async function playClip(ctx: ServerContext, socketId: string, dir: string, slot: number): Promise<string | null> {
+  if (ctx.voiceRestore) await ctx.voiceRestore;
   const refusal = voiceRefusal(ctx);
   if (refusal) return refusal;
   let pcm: Buffer;
   try { pcm = fs.readFileSync(clipPath(dir, slot)); } catch { return "Nothing recorded in that slot."; }
 
-  const job = { socketId, slot, frames: toFrames(pcm), next: 0, startedAt: null as number | null };
+  const job = {
+    socketId, slot, frames: toFrames(pcm), next: 0, startedAt: null as number | null,
+    restore: rearAudioSwitch(ctx),
+  };
   ctx.voiceJob = job;
   // Claim PTT before the rig round trip so a disconnect mid-command still unkeys.
   ctx.pttOwnerSocketId = socketId;
   broadcast(ctx);
   try {
+    if (job.restore) {
+      const switched = await setRigMode(ctx, job.restore.to);
+      if (ctx.voiceJob !== job) {
+        // Stopped while switching; restore again in case that ran before the switch did.
+        await restoreMode(ctx, job.restore);
+        await unkey(ctx, socketId);
+        return null;
+      }
+      if (switched !== job.restore.to) {
+        abortVoiceKeyer(ctx);
+        await unkey(ctx, socketId);
+        return "Could not switch the radio to data mode (U-D/L-D) for the clip.";
+      }
+    }
     await ctx.sendToRig("T 1", true, true);
     const keyed = (await ctx.sendToRig("t", true, true)) === "1";
     if (ctx.voiceJob !== job) {
