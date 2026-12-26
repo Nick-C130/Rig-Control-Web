@@ -9,7 +9,7 @@ function signalLabel(smeter: number): string {
 }
 
 /** Every meter at once as horizontal bars. TX meters read empty while receiving. */
-export function MeterBars({ status }: { status: RigStatus }) {
+export function MeterBars({ status, hidden = [] }: { status: RigStatus; hidden?: string[] }) {
   const tx = status.ptt;
   const smeter = status.smeter ?? -54;
   const power = tx ? status.powerMeter ?? 0 : 0;
@@ -22,7 +22,7 @@ export function MeterBars({ status }: { status: RigStatus }) {
     { id: "swr", label: "SWR", frac: (swr - 1) / 3, value: swr.toFixed(2), color: swr > 3 ? "bg-red-500" : "bg-amber-500" },
     { id: "alc", label: "ALC", frac: alc, value: alc.toFixed(2), color: "bg-blue-500" },
     { id: "vdd", label: "VDD", frac: (vdd - 11) / 5, value: `${vdd.toFixed(1)}V`, color: "bg-emerald-500" },
-  ];
+  ].filter((r) => !hidden.includes(r.id));
   return (
     <div className="flex flex-col gap-1.5" data-testid="meter-bars">
       {rows.map((r) => (
@@ -388,6 +388,7 @@ export interface TabbedMeterPanelProps {
   meterTab: MeterTab;
   dense?: boolean;
   bars?: boolean;
+  hiddenMeters?: string[];
 }
 
 export default function TabbedMeterPanel({
@@ -396,8 +397,9 @@ export default function TabbedMeterPanel({
   meterTab,
   dense = false,
   bars = false,
+  hiddenMeters,
 }: TabbedMeterPanelProps) {
-  if (bars) return <MeterBars status={status} />;
+  if (bars) return <MeterBars status={status} hidden={hiddenMeters} />;
   return (
     <div className="h-40">
       <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense={dense} />

@@ -195,6 +195,8 @@ export interface RigExtraCapabilities {
   levels: Record<string, CapabilityRange>;
   /** CTCSS tones in tenths of Hz (1000 = 100.0 Hz). */
   ctcssTones: number[];
+  /** Meter bars to hide because the radio gives no reading for them. */
+  hiddenMeters?: string[];
 }
 
 export interface RfPowerCapabilities {

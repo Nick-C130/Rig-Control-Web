@@ -17,4 +17,10 @@ describe("MeterBars", () => {
     expect(bar("swr")).toBe("50%");
     expect(screen.getByText("10W")).toBeTruthy();
   });
+
+  it("leaves out meters the radio cannot read", () => {
+    render(<MeterBars status={DEFAULT_STATUS} hidden={["power", "swr", "alc", "vdd"]} />);
+    expect(screen.getByTestId("meter-bar-signal")).toBeTruthy();
+    expect(screen.queryByTestId("meter-bar-swr")).toBeNull();
+  });
 });
