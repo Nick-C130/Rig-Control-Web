@@ -658,8 +658,13 @@ describe('readSMeter', () => {
 });
 
 describe('readSMeter on a G90', () => {
-  it('drops the 57 dB answer the radio mixes in with real readings', async () => {
-    expect(await readSMeter(async () => '57', -30, true)).toBe('-30');
-    expect(await readSMeter(async () => '-12', -30, true)).toBe('-12');
+  it('matches the readings taken beside the radio', async () => {
+    const at = (raw: string) => readSMeter(async (cmd) => (cmd === 'l RAWSTR' ? raw : 'x'), -30, true);
+    expect(await at('30')).toBe('-54'); // S0
+    expect(await at('105')).toBe('-36'); // S3
+  });
+
+  it('drops the 242 the radio mixes in with real readings', async () => {
+    expect(await readSMeter(async () => '242', -30, true)).toBe('-30');
   });
 });

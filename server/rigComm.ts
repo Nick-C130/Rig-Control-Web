@@ -904,15 +904,21 @@ export function steadyBandwidth(ctx: ServerContext, mode: string, read: string):
 }
 
 const SMETER_JUMP_DB = 20;
-/** Hamlib's STRENGTH for a G90 raw S reading of 242. */
-const G90_NO_SMETER_DB = 57;
+/** A raw S reading the G90 mixes in with real ones, both on receive and on transmit. */
+const G90_NO_SMETER_RAW = 242;
 
 /**
- * Reads the S meter, confirming a sudden jump above S9 with a second read and keeping the lower of
- * the two.
- *
- * A G90 also answers many reads with raw 242 (STRENGTH 57), mixed in with real readings, both on
- * receive and on transmit (captured from a real radio). Those are dropped.
+ * The G90's raw S reading on the app's dB scale (S0 = -54, 6 dB per S unit). Hamlib borrows the
+ * X108G table, which read S5 where this radio showed S0, and S7-8 where it showed S3. Fitted to
+ * those two readings: raw 30 is S0 and raw 105 is S3, which puts S9 at 255.
+ */
+export function g90SignalDb(raw: number): number {
+  return Math.round(Math.max(0, raw - 30) * 0.24) - 54;
+}
+
+/**
+ * Reads the S meter as dB relative to S9. A sudden jump above S9 is confirmed with a second read,
+ * keeping the lower of the two. A G90 is read raw and converted here.
  */
 export async function readSMeter(
   read: (cmd: string) => Promise<string>,
@@ -920,9 +926,12 @@ export async function readSMeter(
   isG90 = false,
 ): Promise<string> {
   try {
+    if (isG90) {
+      const raw = parseFloat(await read("l RAWSTR"));
+      return String(raw === G90_NO_SMETER_RAW || !Number.isFinite(raw) ? previous : g90SignalDb(raw));
+    }
     const first = await read("l STRENGTH");
     const value = parseFloat(first);
-    if (isG90 && value === G90_NO_SMETER_DB) return String(previous);
     if (!(value > 0 && value > previous + SMETER_JUMP_DB)) return first;
     const second = await read("l STRENGTH");
     return parseFloat(second) < value ? second : first;
