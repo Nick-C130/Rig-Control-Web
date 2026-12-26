@@ -144,6 +144,53 @@ describe("logbook", () => {
     expect(seen).toEqual(["QF56", "QF22"]);
   });
 
+  it("fills park, grid and callsign from a saved location", async () => {
+    const { send } = setup();
+    await send("log:set-station", { stationCallsign: "VK2ABC/P", myGrid: "QF56", myPark: "AU-0001", myState: "NSW" });
+    await send("log:save-location", { name: "Royal NP" });
+    await send("log:set-station", { stationCallsign: "VK2ABC", myGrid: "QF55", myPark: "" });
+    let state = await send("log:get");
+    expect(state.station.locationKey).toBe("");
+
+    await send("log:select-location", { key: state.locations[0].key });
+    state = await setup().send("log:get"); // survives a restart
+    expect(state.station).toMatchObject({
+      stationCallsign: "VK2ABC/P", myGrid: "QF56", myPark: "AU-0001", locationKey: state.locations[0].key,
+    });
+    await send("log:delete-location", { key: state.locations[0].key });
+    expect((await send("log:get")).locations).toEqual([]);
+  });
+
+  it("offers Wavelog's station locations and uploads to the chosen one, even offline", async () => {
+    const station = {
+      id: 7, name: "Blue Mountains", callsign: "vk2abc/p", gridsquare: "QF56EG,QF56EH", pota: "AU-0002", state: "nsw",
+    };
+    respond = (url) => url.endsWith("/token")
+      ? { status: 200, body: { data: { scopes: ["station:read", "qso:write", "radio:write", "lookup:read"] } } }
+      : url.endsWith("/station")
+        ? { status: 200, body: { data: [station] } }
+        : { status: 201, body: { data: { imported: 1 } } };
+    const { send } = setup();
+    await send("wavelog:set-config", { url: base, token: "wl2_secret" });
+    await settle();
+
+    respond = () => ({ status: 503, body: {} });
+    const offline = setup().send;
+    expect((await offline("log:select-location", { key: "wavelog:7" })).ok).toBe(true);
+    const state = await offline("log:get");
+    expect(state.station).toMatchObject({
+      stationCallsign: "VK2ABC/P", myGrid: "QF56EG", myPark: "AU-0002", myState: "NSW",
+    });
+    expect(state.wavelog.stationProfileId).toBe(7);
+
+    respond = () => ({ status: 201, body: { data: { imported: 1 } } });
+    requests = [];
+    await offline("log:add", contact);
+    await settle();
+    expect(requests[0].body.station_profile_id).toBe(7);
+    expect(requests[0].body.adif).toContain("<MY_GRIDSQUARE:6>QF56EG");
+  });
+
   it("rejects bad input", async () => {
     const { send } = setup();
     expect((await send("log:add", contact)).error).toMatch(/station callsign/);

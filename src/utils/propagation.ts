@@ -105,13 +105,14 @@ export function mapX(lon: number, centerLon: number): number {
 }
 
 /** SVG path for a great circle on that map, broken where it wraps around the edge. */
-export function greatCirclePath(a: LatLon, b: LatLon, centerLon: number): string {
+// A zoomed-in map passes more decimals, or the rounding shows as steps.
+export function greatCirclePath(a: LatLon, b: LatLon, centerLon: number, decimals = 1): string {
   let path = "";
   let prevX: number | null = null;
   for (const p of greatCircle(a, b)) {
     const x = mapX(p.lon, centerLon);
     const cmd = prevX === null || Math.abs(x - prevX) > 180 ? "M" : "L";
-    path += `${cmd}${x.toFixed(1)} ${(90 - p.lat).toFixed(1)}`;
+    path += `${cmd}${x.toFixed(decimals)} ${(90 - p.lat).toFixed(decimals)}`;
     prevX = x;
   }
   return path;

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Socket } from "socket.io-client";
-import type { LoggedQso, StationSettings } from "../../server/logbook";
+import type { LocationChoice, LoggedQso, StationSettings } from "../../server/logbook";
+import type { WavelogStation } from "../../server/wavelog";
 
-export type { LoggedQso, StationSettings };
+export type { LocationChoice, LoggedQso, StationSettings };
 
 export interface LogState {
   qsos: LoggedQso[];
   station: StationSettings;
+  locations: LocationChoice[];
   activation: { park: string; utcDay: string; count: number };
   wavelog: {
     url: string;
@@ -16,6 +18,7 @@ export interface LogState {
     syncQsos: boolean;
     pushRadio: boolean;
     radioName: string;
+    stations: WavelogStation[];
     pending: number;
     failed: number;
     syncError: string;

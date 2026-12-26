@@ -1,10 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
 import { BookOpen, Pencil, Settings, Trash2, Upload, X } from "lucide-react";
 import { cn } from "../utils";
 import type { RigStatus } from "../types";
 import PanelChrome from "../components/PanelChrome";
+import ContactMap from "../components/ContactMap";
+import { useParkLocation } from "../hooks/useParkLocation";
+import { placeContact, type PlacedContact } from "../utils/contactMap";
+import { gridToLatLon } from "../utils/propagation";
 import { useLogbook, type LogState, type LoggedQso, type LogReply } from "../hooks/useLogbook";
 import {
   LOG_MODES, adifMode, bandForHz, defaultRst, dupeKey, logModeFromRig, logModeOf,
@@ -72,10 +76,10 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
   const [url, setUrl] = useState(state.wavelog.url);
   const [token, setToken] = useState("");
   const [radioName, setRadioName] = useState(state.wavelog.radioName);
-  const [stations, setStations] = useState<Array<{ id: number; name: string; callsign: string; gridsquare: string; pota: string }>>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const w = state.wavelog;
+  const stations = w.stations;
 
   const saveStation = async () => {
     const { myPark: _park, myGrid: _grid, ...fields } = station;
@@ -86,7 +90,6 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
   const test = async () => {
     const reply = await request("wavelog:test");
     if (!reply.ok) return setMessage(reply.error ?? "Test failed");
-    setStations(reply.stations ?? []);
     setMessage(
       reply.missingScopes?.length
         ? `Connected, but the token is missing: ${reply.missingScopes.join(", ")}`
@@ -264,13 +267,14 @@ interface Draft {
   rstSent: string | null;
   rstRcvd: string | null;
   name: string | null;
+  grid: string | null;
   freqMhz: string | null;
   logMode: string | null;
   time: string | null;
 }
 
 const emptyDraft: Draft = {
-  call: "", theirPark: "", comment: "", rstSent: null, rstRcvd: null, name: null, freqMhz: null, logMode: null, time: null,
+  call: "", theirPark: "", comment: "", rstSent: null, rstRcvd: null, name: null, grid: null, freqMhz: null, logMode: null, time: null,
 };
 
 export default function LogbookPanel({ socket, status, connected }: {
@@ -284,6 +288,9 @@ export default function LogbookPanel({ socket, status, connected }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [parkDraft, setParkDraft] = useState<string | null>(null);
   const [gridDraft, setGridDraft] = useState<string | null>(null);
+  /** Non-null while naming a location to save. */
+  const [locationName, setLocationName] = useState<string | null>(null);
+  const [confirmForget, setConfirmForget] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -314,6 +321,9 @@ export default function LogbookPanel({ socket, status, connected }: {
   const call = draft.call.trim().toUpperCase();
   const found = lookup && lookup.call === call ? lookup : null;
   const name = draft.name ?? found?.name ?? "";
+  // Their park says where they are better than the callbook's home address does.
+  const parkGrid = useParkLocation(parseParks(draft.theirPark)[0] ?? "");
+  const grid = draft.grid ?? (parkGrid || found?.grid || "");
 
   const hasToken = !!state?.wavelog.hasToken;
   useEffect(() => {
@@ -365,6 +375,32 @@ export default function LogbookPanel({ socket, status, connected }: {
     else setError(reply.error ?? "Could not save the grid");
   };
 
+  const selectLocation = async (key: string) => {
+    if (!key) return;
+    setParkDraft(null);
+    setGridDraft(null);
+    setConfirmForget(false);
+    const reply = await request("log:select-location", { key });
+    setError(reply.ok ? "" : reply.error ?? "Could not select that location");
+  };
+
+  const saveLocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const reply = await request("log:save-location", { name: locationName });
+    if (reply.ok) {
+      setLocationName(null);
+      setError("");
+    } else {
+      setError(reply.error ?? "Could not save the location");
+    }
+  };
+
+  const forgetLocation = async (key: string) => {
+    setConfirmForget(false);
+    const reply = await request("log:delete-location", { key });
+    if (!reply.ok) setError(reply.error ?? "Could not remove the location");
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingRef.current) return; // a double Enter must not log twice
@@ -380,7 +416,7 @@ export default function LogbookPanel({ socket, status, connected }: {
       theirPark: draft.theirPark,
       name,
       comment: draft.comment,
-      ...(found?.grid && !editing ? { grid: found.grid } : {}),
+      grid,
       ...(draft.time ? { time: draft.time } : {}),
     };
     const reply = editing
@@ -403,6 +439,7 @@ export default function LogbookPanel({ socket, status, connected }: {
       rstSent: q.rstSent,
       rstRcvd: q.rstRcvd,
       name: q.name,
+      grid: q.grid,
       freqMhz: (q.freqHz / 1e6).toFixed(6),
       logMode: logModeOf(q),
       time: q.time,
@@ -427,6 +464,30 @@ export default function LogbookPanel({ socket, status, connected }: {
     } catch {
       setSpotNote(`Spot: ${text}`);
     }
+  };
+
+  // The current activation, or everything logged today when not activating.
+  const park = parseParks(myPark)[0] ?? "";
+  const utcToday = utcDay();
+  const myGrid = state?.station.myGrid ?? "";
+  const home = useMemo(() => gridToLatLon(myGrid), [myGrid]);
+  const allQsos = state?.qsos;
+  const mapped = useMemo(() => {
+    const session = (allQsos ?? []).filter(
+      (q) => utcDay(q.time) === utcToday && (!park || parseParks(q.myPark).includes(park)) && q.id !== editing,
+    );
+    const placed = session.map((q) => placeContact(q.call, q.grid));
+    return {
+      contacts: placed.filter((c): c is PlacedContact => c !== null),
+      missing: placed.filter((c) => c === null).length,
+    };
+  }, [allQsos, park, utcToday, editing]);
+  const entering = call.length >= 3 || (!!call && !!grid);
+  const focus = useMemo(() => (entering ? placeContact(call, grid) : null), [entering, call, grid]);
+  const [showMap, setShowMap] = useState(() => localStorage.getItem("log-map") !== "off");
+  const toggleMap = () => {
+    localStorage.setItem("log-map", showMap ? "off" : "on");
+    setShowMap(!showMap);
   };
 
   const w = state?.wavelog;
@@ -482,6 +543,66 @@ export default function LogbookPanel({ socket, status, connected }: {
               Set your station callsign to start logging
             </button>
           )}
+          {locationName === null ? (
+            <div className="flex items-end gap-2">
+              <Field
+                label={`Location${state.station.stationCallsign ? ` · ${state.station.stationCallsign}` : ""}`}
+                className="flex-1"
+              >
+                <select
+                  className={input}
+                  data-testid="log-location"
+                  value={state.locations.some((l) => l.key === state.station.locationKey) ? state.station.locationKey : ""}
+                  onChange={(e) => void selectLocation(e.target.value)}
+                >
+                  <option value="">{state.locations.length ? "Choose a location…" : "No saved locations yet"}</option>
+                  {(["saved", "wavelog"] as const).map((source) => {
+                    const list = state.locations.filter((l) => l.source === source);
+                    return list.length > 0 && (
+                      <optgroup key={source} label={source === "saved" ? "Saved here" : "Wavelog"}>
+                        {list.map((l) => (
+                          <option key={l.key} value={l.key}>
+                            {[l.label, l.stationCallsign, l.myPark, l.myGrid].filter(Boolean).join(" · ")}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+              </Field>
+              {state.station.locationKey.startsWith("saved:") ? (
+                <button
+                  type="button"
+                  className={cn(button, confirmForget && "text-red-500")}
+                  data-testid="log-location-forget"
+                  onBlur={() => setConfirmForget(false)}
+                  onClick={() => (confirmForget ? void forgetLocation(state.station.locationKey) : setConfirmForget(true))}
+                >
+                  {confirmForget ? "Remove?" : "Remove"}
+                </button>
+              ) : (
+                <button type="button" className={button} data-testid="log-location-new" onClick={() => setLocationName("")}>
+                  Save
+                </button>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={saveLocation} className="flex items-end gap-2">
+              <Field label="Name this location" className="flex-1">
+                <input
+                  autoFocus
+                  className={input}
+                  data-testid="log-location-name"
+                  value={locationName}
+                  placeholder="Home, or the park's name"
+                  onChange={(e) => setLocationName(e.target.value)}
+                />
+              </Field>
+              <button type="submit" className={button} data-testid="log-location-save">Save</button>
+              <button type="button" className={button} onClick={() => setLocationName(null)}>Cancel</button>
+            </form>
+          )}
+
           <div className="grid grid-cols-3 gap-2">
             <Field label="My park (blank when not activating)" className="col-span-2">
               <input
@@ -544,7 +665,11 @@ export default function LogbookPanel({ socket, status, connected }: {
                 <input className={input} data-testid="log-name" value={name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
               </Field>
-              <Field label="Comment" className="col-span-4">
+              <Field label="Their grid">
+                <input className={cn(input, "uppercase")} data-testid="log-their-grid" maxLength={8} value={grid}
+                  onChange={(e) => setDraft({ ...draft, grid: e.target.value })} />
+              </Field>
+              <Field label="Comment" className="col-span-3">
                 <input className={input} data-testid="log-comment" value={draft.comment}
                   onChange={(e) => setDraft({ ...draft, comment: e.target.value })} />
               </Field>
@@ -594,6 +719,9 @@ export default function LogbookPanel({ socket, status, connected }: {
             <button type="button" className={cn(button, "flex items-center gap-1")} data-testid="log-pota" onClick={() => setDialog("pota")}>
               <Upload size={11} /> POTA upload
             </button>
+            <button type="button" className={button} onClick={toggleMap} data-testid="log-map-toggle" aria-pressed={showMap}>
+              Map
+            </button>
             <button type="button" className={button} onClick={() => void spotMe()} title="Copy your frequency and mode, and open pota.app">
               Spot me
             </button>
@@ -612,6 +740,15 @@ export default function LogbookPanel({ socket, status, connected }: {
           {spotNote && <p className="text-[0.625rem] text-muted break-words">{spotNote}</p>}
           {w?.hasToken && (w.syncError || w.radioError) && (
             <p className="text-[0.625rem] text-amber-500 break-words">{w.syncError || w.radioError}</p>
+          )}
+
+          {showMap && (
+            <>
+              <ContactMap home={home} contacts={mapped.contacts} focus={focus} />
+              {mapped.missing > 0 && (
+                <p className="text-[0.625rem] text-muted">{mapped.missing} without a position</p>
+              )}
+            </>
           )}
 
           {recent.length > 0 && (
