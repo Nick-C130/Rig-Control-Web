@@ -201,9 +201,6 @@ export const NAMESPACED_KEYS = [
   // Highest release version the admin dismissed in the header (useUpdateNotice.ts, #139)
   "update-dismissed-version",
   MUFMAP_STORAGE_KEY,
-  // Callsign and grid for the Propagation panel (PropagationPanel.tsx)
-  "propagation-station",
-
   // Panel collapse state (usePanelState.ts / usePotaSpots.tsx), current keys
   "compact-vfo-collapsed",
   "phone-vfo-collapsed",

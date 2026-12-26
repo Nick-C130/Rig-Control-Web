@@ -50,6 +50,7 @@ export default defineConfig({
       RCW_DATA_DIR: RCW_TEST_DATA_DIR,
       RCW_PORT: String(TEST_PORT),
       // Never let the update check (#139) reach the real GitHub API; nothing listens here, so it just fails quietly.
+      RCW_PSK_URL: 'mqtt://127.0.0.1:1',
       RCW_UPDATE_CHECK_URL: 'http://127.0.0.1:9/releases/latest',
     },
   },

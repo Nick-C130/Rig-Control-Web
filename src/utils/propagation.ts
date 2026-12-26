@@ -1,5 +1,6 @@
 // Pure helpers for the Propagation panel: per-band conditions from the hamqsl
-// solar data, and the PSK Reporter MQTT feed (https://mqtt.pskreporter.info/).
+// solar data, and the map geometry and filtering for PSK Reporter spots.
+import type { PskSpot } from "../../server/pskReporter";
 import type { SolarData } from "../types/solar";
 
 export const PROPAGATION_BANDS = ["160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m"] as const;
@@ -33,8 +34,15 @@ export function normalizeGrid(grid: string): string | null {
 export function normalizeCall(call: string): string | null {
   const c = call.trim().toUpperCase();
   // At least one letter and one digit; no MQTT wildcard or topic characters.
-  return /^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9/]{3,15}$/.test(c) ? c : null;
+  return /^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9/]{3,20}$/.test(c) ? c : null;
 }
+
+/** The call without prefixes or suffixes such as /P. */
+export function baseCall(call: string): string {
+  return call.split("/").reduce((a, b) => (/[0-9]/.test(b) && b.length > a.length ? b : a), "") || call;
+}
+
+const isMe = (call: string, station: Station) => !!station.call && baseCall(call) === baseCall(station.call);
 
 /** Centre of a 4 or 6 character Maidenhead locator (longer ones are truncated). */
 export function gridToLatLon(grid: string): LatLon | null {
@@ -111,62 +119,7 @@ export function greatCirclePath(a: LatLon, b: LatLon, centerLon: number): string
 
 export interface Station { call: string | null; grid: string | null }
 
-export interface ReceptionSpot {
-  id: string;
-  band: string;
-  mode: string;
-  snr: number | null;
-  freq: number;
-  time: number; // ms since epoch
-  senderCall: string;
-  senderGrid: string;
-  receiverCall: string;
-  receiverGrid: string;
-}
-
-/**
- * Topic filters for the station. Levels after pskr/filter/v2 are
- * band/mode/senderCall/receiverCall/senderGrid/receiverGrid/senderDxcc/receiverDxcc;
- * callsign slashes are sent as dots and grids are four characters.
- */
-export function pskTopics({ call, grid }: Station): string[] {
-  const topics: string[] = [];
-  const prefix = "pskr/filter/v2/+/+";
-  if (call) {
-    const c = call.replace(/\//g, ".");
-    topics.push(`${prefix}/${c}/#`, `${prefix}/+/${c}/#`);
-  }
-  if (grid) {
-    const g = grid.slice(0, 4);
-    topics.push(`${prefix}/+/+/${g}/#`, `${prefix}/+/+/+/${g}/#`);
-  }
-  return topics;
-}
-
-export function parsePskSpot(payload: string, now = Date.now()): ReceptionSpot | null {
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(payload);
-  } catch {
-    return null;
-  }
-  if (!raw || typeof raw !== "object") return null;
-  const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 20) : "");
-  const spot: ReceptionSpot = {
-    id: String(raw.sq ?? `${raw.sc}|${raw.rc}|${raw.f}|${raw.t}`),
-    band: str(raw.b),
-    mode: str(raw.md),
-    snr: typeof raw.rp === "number" ? raw.rp : null,
-    freq: typeof raw.f === "number" ? raw.f : 0,
-    // Never in the future: a receiver with a fast clock must not outlive the age filter.
-    time: typeof raw.t === "number" ? Math.min(raw.t * 1000, now) : now,
-    senderCall: str(raw.sc).toUpperCase(),
-    senderGrid: str(raw.sl).toUpperCase(),
-    receiverCall: str(raw.rc).toUpperCase(),
-    receiverGrid: str(raw.rl).toUpperCase(),
-  };
-  return spot.band && spot.senderCall && spot.receiverCall ? spot : null;
-}
+export type ReceptionSpot = PskSpot;
 
 export type SpotScope = "all" | "mine" | "out" | "in";
 
@@ -174,7 +127,7 @@ export type SpotScope = "all" | "mine" | "out" | "in";
 export function matchesScope(spot: ReceptionSpot, station: Station, scope: SpotScope): boolean {
   const grid = station.grid?.slice(0, 4);
   switch (scope) {
-    case "mine": return !!station.call && (spot.senderCall === station.call || spot.receiverCall === station.call);
+    case "mine": return isMe(spot.senderCall, station) || isMe(spot.receiverCall, station);
     case "out": return !!grid && spot.senderGrid.startsWith(grid);
     case "in": return !!grid && spot.receiverGrid.startsWith(grid);
     default: return true;
@@ -184,8 +137,8 @@ export function matchesScope(spot: ReceptionSpot, station: Station, scope: SpotS
 /** Which end of the path is the far one, seen from this station. */
 export function remoteEnd(spot: ReceptionSpot, station: Station): { call: string; grid: string; outbound: boolean } {
   const grid = station.grid?.slice(0, 4);
-  const outbound = (!!station.call && spot.senderCall === station.call)
-    || (spot.receiverCall !== station.call && !!grid && spot.senderGrid.startsWith(grid));
+  const outbound = isMe(spot.senderCall, station)
+    || (!isMe(spot.receiverCall, station) && !!grid && spot.senderGrid.startsWith(grid));
   return outbound
     ? { call: spot.receiverCall, grid: spot.receiverGrid, outbound }
     : { call: spot.senderCall, grid: spot.senderGrid, outbound };

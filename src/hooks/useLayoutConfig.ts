@@ -26,7 +26,7 @@ export const DEFAULT_COMPACT_LAYOUT: ViewLayout = {
 
 export const DEFAULT_PHONE_LAYOUT: ViewLayout = {
   cols: 1,
-  rows: 11,
+  rows: 12,
   items: [
     { i: 'vfo',             x: 0, y: 0, w: 1, h: 1, minW: 1, minH: 1, panelType: 'vfo' },
     { i: 'logbook',         x: 0, y: 1, w: 1, h: 1, minW: 1, minH: 1, panelType: 'logbook' },

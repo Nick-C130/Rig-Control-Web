@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   bandCondition, gridToLatLon, normalizeCall, normalizeGrid, isDaylight, distanceKm,
-  greatCirclePath, mapX, pskTopics, parsePskSpot, matchesScope, remoteEnd,
+  greatCirclePath, mapX, matchesScope, remoteEnd, type ReceptionSpot,
 } from "./propagation";
 import type { SolarData } from "../types/solar";
 
@@ -64,36 +64,17 @@ describe("geometry", () => {
   });
 });
 
-describe("PSK Reporter feed", () => {
+describe("spot filtering", () => {
   const station = { call: "VK2ABC/P", grid: "QF56OD" };
-  const payload = JSON.stringify({
-    sq: 7, f: 14074123, md: "FT8", rp: -12, t: 1_800_000_000, b: "20m",
-    sc: "VK2ABC/P", sl: "QF56od", rc: "JA1XYZ", rl: "PM95",
-  });
+  const spot = {
+    senderCall: "VK2ABC", senderGrid: "QF56OD", receiverCall: "JA1XYZ", receiverGrid: "PM95",
+  } as ReceptionSpot;
 
-  it("subscribes to both ends for call and 4-character grid", () => {
-    expect(pskTopics(station)).toEqual([
-      "pskr/filter/v2/+/+/VK2ABC.P/#",
-      "pskr/filter/v2/+/+/+/VK2ABC.P/#",
-      "pskr/filter/v2/+/+/+/+/QF56/#",
-      "pskr/filter/v2/+/+/+/+/+/QF56/#",
-    ]);
-    expect(pskTopics({ call: null, grid: null })).toEqual([]);
-  });
-
-  it("parses a spot and picks the far end", () => {
-    const spot = parsePskSpot(payload, 1_900_000_000_000)!;
-    expect(spot).toMatchObject({ id: "7", band: "20m", snr: -12, time: 1_800_000_000_000 });
+  it("picks the far end, matching a /P station with its plain call", () => {
     expect(remoteEnd(spot, station)).toEqual({ call: "JA1XYZ", grid: "PM95", outbound: true });
     expect(matchesScope(spot, station, "mine")).toBe(true);
     expect(matchesScope(spot, station, "out")).toBe(true);
     expect(matchesScope(spot, station, "in")).toBe(false);
   });
 
-  it("clamps future timestamps and rejects junk", () => {
-    expect(parsePskSpot(payload, 1000)!.time).toBe(1000);
-    expect(parsePskSpot("not json")).toBeNull();
-    expect(parsePskSpot("null")).toBeNull();
-    expect(parsePskSpot("{}")).toBeNull();
-  });
 });

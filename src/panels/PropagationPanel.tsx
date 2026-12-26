@@ -2,14 +2,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { cn } from "../utils";
 import BandConditionsStrip from "../components/BandConditionsStrip";
 import { usePskReporter, type FeedStatus } from "../hooks/usePskReporter";
+import { useLogbook } from "../hooks/useLogbook";
+import type { Socket } from "socket.io-client";
 import { WORLD_LAND_PATH } from "../assets/worldLand";
 import {
   PROPAGATION_BANDS, distanceKm, greatCirclePath, gridToLatLon, isDaylight, mapX,
   matchesScope, normalizeCall, normalizeGrid, remoteEnd, type SpotScope, type Station,
 } from "../utils/propagation";
 import type { SolarData } from "../types/solar";
-
-export const PROPAGATION_STATION_KEY = "propagation-station";
 
 const BAND_COLOR: Record<string, string> = {
   "160m": "#a16207", "80m": "#a855f7", "60m": "#6366f1", "40m": "#3b82f6", "30m": "#06b6d4",
@@ -22,18 +22,6 @@ const SCOPES: Array<[SpotScope, string]> = [["all", "All"], ["mine", "My call"],
 const STATUS_LABEL: Record<FeedStatus, string> = {
   off: "Not set up", connecting: "Connecting…", live: "Live", offline: "Offline, retrying",
 };
-
-const storageKey = (callsign: string) =>
-  callsign ? `${callsign.toUpperCase()}:${PROPAGATION_STATION_KEY}` : PROPAGATION_STATION_KEY;
-
-function loadStation(callsign: string): Station {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(storageKey(callsign)) ?? "null");
-    return { call: normalizeCall(parsed?.call ?? ""), grid: normalizeGrid(parsed?.grid ?? "") };
-  } catch {
-    return { call: null, grid: null };
-  }
-}
 
 function useNow(intervalMs: number): number {
   const [now, setNow] = useState(Date.now);
@@ -82,31 +70,38 @@ function StationForm({ station, loginCallsign, onSave }: StationFormProps) {
 }
 
 interface Props {
+  socket: Socket | null;
   solarData: SolarData | null;
-  /** The logged-in user's callsign; namespaces the saved station settings. */
+  /** The logged-in user's callsign; prefills the station form. */
   callsign?: string;
 }
 
-function PropagationPanel({ solarData, callsign = "" }: Props) {
-  const [station, setStation] = useState(() => loadStation(callsign));
+function PropagationPanel({ socket, solarData, callsign = "" }: Props) {
+  // The station callsign and grid are the logbook's, shared by everyone on this server.
+  const { state: log, request } = useLogbook(socket);
+  const call = normalizeCall(log?.station.stationCallsign ?? "");
+  const grid = normalizeGrid((log?.station.myGrid ?? "").slice(0, 6));
+  const station = useMemo(() => ({ call, grid }), [call, grid]);
   const [editing, setEditing] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [scope, setScope] = useState<SpotScope>("all");
   const [band, setBand] = useState("all");
   const [maxAge, setMaxAge] = useState(AGES[1]);
-  const { spots, status } = usePskReporter(station);
+  const { spots, status } = usePskReporter(socket, station);
   const now = useNow(30_000);
 
   const home = useMemo(() => (station.grid ? gridToLatLon(station.grid) : null), [station.grid]);
   const centerLon = home?.lon ?? 0;
   const configured = !!(station.call || station.grid);
 
-  const save = (next: Station) => {
-    try {
-      localStorage.setItem(storageKey(callsign), JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    setStation(next);
+  const save = async (next: Station) => {
+    // Only send what changed to the value shown, so a longer logbook grid isn't cut down.
+    const reply = await request("log:set-station", {
+      ...(next.call !== station.call && { stationCallsign: next.call ?? "" }),
+      ...(next.grid !== station.grid && { myGrid: next.grid ?? "" }),
+    });
+    if (!reply.ok) return setSaveError(reply.error ?? "Could not save.");
+    setSaveError("");
     setScope("all");
     setEditing(false);
   };
@@ -131,12 +126,15 @@ function PropagationPanel({ solarData, callsign = "" }: Props) {
     <div className="flex flex-col gap-1.5 p-2 text-[0.625rem] font-mono">
       <BandConditionsStrip solarData={solarData} isDay={home ? isDaylight(home, new Date(now)) : null} />
 
-      {!configured || editing ? (
+      {!log ? (
+        <p className="text-muted">Loading station settings…</p>
+      ) : !configured || editing ? (
         <>
           <p className="text-muted">
             Enter your callsign and grid to see who is hearing whom right now. This connects to PSK Reporter over the internet.
           </p>
           <StationForm station={station} loginCallsign={callsign} onSave={save} />
+          {saveError && <p className="text-red-400">{saveError}</p>}
         </>
       ) : (
         <>

@@ -52,8 +52,8 @@ import SpectrumAudioPanel from "../panels/SpectrumAudioPanel";
 
 const PHONE_PANEL_TYPES: PanelType[] = [
   'vfo', 'video_feed', 'audio_feed', 'smeter', 'controls',
-  'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'cwdecode', 'ft8decode', 'commandconsole', 'solar', 'mufmap', 'propagation',
-  'spectrum_hamlib', 'spectrum_audio', 'logbook',
+  'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'cwdecode', 'ft8decode', 'commandconsole', 'solar', 'mufmap',
+  'spectrum_hamlib', 'spectrum_audio', 'logbook', 'propagation',
 ];
 
 export interface PhoneLayoutProps {
@@ -963,7 +963,7 @@ function PhoneLayout({
             bodyClassName="p-0"
             headerSize="md"
           >
-            <PropagationPanel solarData={solarData} callsign={callsign} />
+            <PropagationPanel socket={socket} solarData={solarData} callsign={callsign} />
           </PanelChrome>
         );
 
