@@ -1,10 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
 import { BookOpen, Pencil, Settings, Trash2, Upload, X } from "lucide-react";
 import { cn } from "../utils";
 import type { RigStatus } from "../types";
 import PanelChrome from "../components/PanelChrome";
+import ContactMap from "../components/ContactMap";
+import { useParkLocation } from "../hooks/useParkLocation";
+import { placeContact, type PlacedContact } from "../utils/contactMap";
+import { gridToLatLon } from "../utils/propagation";
 import { useLogbook, type LogState, type LoggedQso, type LogReply } from "../hooks/useLogbook";
 import {
   LOG_MODES, adifMode, bandForHz, defaultRst, dupeKey, logModeFromRig, logModeOf,
@@ -263,13 +267,14 @@ interface Draft {
   rstSent: string | null;
   rstRcvd: string | null;
   name: string | null;
+  grid: string | null;
   freqMhz: string | null;
   logMode: string | null;
   time: string | null;
 }
 
 const emptyDraft: Draft = {
-  call: "", theirPark: "", comment: "", rstSent: null, rstRcvd: null, name: null, freqMhz: null, logMode: null, time: null,
+  call: "", theirPark: "", comment: "", rstSent: null, rstRcvd: null, name: null, grid: null, freqMhz: null, logMode: null, time: null,
 };
 
 export default function LogbookPanel({ socket, status, connected }: {
@@ -316,6 +321,9 @@ export default function LogbookPanel({ socket, status, connected }: {
   const call = draft.call.trim().toUpperCase();
   const found = lookup && lookup.call === call ? lookup : null;
   const name = draft.name ?? found?.name ?? "";
+  // Their park says where they are better than the callbook's home address does.
+  const parkGrid = useParkLocation(parseParks(draft.theirPark)[0] ?? "");
+  const grid = draft.grid ?? (parkGrid || found?.grid || "");
 
   const hasToken = !!state?.wavelog.hasToken;
   useEffect(() => {
@@ -408,7 +416,7 @@ export default function LogbookPanel({ socket, status, connected }: {
       theirPark: draft.theirPark,
       name,
       comment: draft.comment,
-      ...(found?.grid && !editing ? { grid: found.grid } : {}),
+      grid,
       ...(draft.time ? { time: draft.time } : {}),
     };
     const reply = editing
@@ -431,6 +439,7 @@ export default function LogbookPanel({ socket, status, connected }: {
       rstSent: q.rstSent,
       rstRcvd: q.rstRcvd,
       name: q.name,
+      grid: q.grid,
       freqMhz: (q.freqHz / 1e6).toFixed(6),
       logMode: logModeOf(q),
       time: q.time,
@@ -455,6 +464,30 @@ export default function LogbookPanel({ socket, status, connected }: {
     } catch {
       setSpotNote(`Spot: ${text}`);
     }
+  };
+
+  // The current activation, or everything logged today when not activating.
+  const park = parseParks(myPark)[0] ?? "";
+  const utcToday = utcDay();
+  const myGrid = state?.station.myGrid ?? "";
+  const home = useMemo(() => gridToLatLon(myGrid), [myGrid]);
+  const allQsos = state?.qsos;
+  const mapped = useMemo(() => {
+    const session = (allQsos ?? []).filter(
+      (q) => utcDay(q.time) === utcToday && (!park || parseParks(q.myPark).includes(park)) && q.id !== editing,
+    );
+    const placed = session.map((q) => placeContact(q.call, q.grid));
+    return {
+      contacts: placed.filter((c): c is PlacedContact => c !== null),
+      missing: placed.filter((c) => c === null).length,
+    };
+  }, [allQsos, park, utcToday, editing]);
+  const entering = call.length >= 3 || (!!call && !!grid);
+  const focus = useMemo(() => (entering ? placeContact(call, grid) : null), [entering, call, grid]);
+  const [showMap, setShowMap] = useState(() => localStorage.getItem("log-map") !== "off");
+  const toggleMap = () => {
+    localStorage.setItem("log-map", showMap ? "off" : "on");
+    setShowMap(!showMap);
   };
 
   const w = state?.wavelog;
@@ -632,7 +665,11 @@ export default function LogbookPanel({ socket, status, connected }: {
                 <input className={input} data-testid="log-name" value={name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
               </Field>
-              <Field label="Comment" className="col-span-4">
+              <Field label="Their grid">
+                <input className={cn(input, "uppercase")} data-testid="log-their-grid" maxLength={8} value={grid}
+                  onChange={(e) => setDraft({ ...draft, grid: e.target.value })} />
+              </Field>
+              <Field label="Comment" className="col-span-3">
                 <input className={input} data-testid="log-comment" value={draft.comment}
                   onChange={(e) => setDraft({ ...draft, comment: e.target.value })} />
               </Field>
@@ -682,6 +719,9 @@ export default function LogbookPanel({ socket, status, connected }: {
             <button type="button" className={cn(button, "flex items-center gap-1")} data-testid="log-pota" onClick={() => setDialog("pota")}>
               <Upload size={11} /> POTA upload
             </button>
+            <button type="button" className={button} onClick={toggleMap} data-testid="log-map-toggle" aria-pressed={showMap}>
+              Map
+            </button>
             <button type="button" className={button} onClick={() => void spotMe()} title="Copy your frequency and mode, and open pota.app">
               Spot me
             </button>
@@ -700,6 +740,15 @@ export default function LogbookPanel({ socket, status, connected }: {
           {spotNote && <p className="text-[0.625rem] text-muted break-words">{spotNote}</p>}
           {w?.hasToken && (w.syncError || w.radioError) && (
             <p className="text-[0.625rem] text-amber-500 break-words">{w.syncError || w.radioError}</p>
+          )}
+
+          {showMap && (
+            <>
+              <ContactMap home={home} contacts={mapped.contacts} focus={focus} />
+              {mapped.missing > 0 && (
+                <p className="text-[0.625rem] text-muted">{mapped.missing} without a position</p>
+              )}
+            </>
           )}
 
           {recent.length > 0 && (
