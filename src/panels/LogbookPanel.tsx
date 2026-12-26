@@ -581,7 +581,7 @@ export default function LogbookPanel({ socket, status, connected }: {
                   {confirmForget ? "Remove?" : "Remove"}
                 </button>
               ) : (
-                <button type="button" className={button} data-testid="log-location-new" onClick={() => setLocationName("")}>
+                <button type="button" className={button} data-testid="log-location-new" aria-label="Save as new location" onClick={() => setLocationName("")}>
                   Save
                 </button>
               )}
@@ -598,7 +598,7 @@ export default function LogbookPanel({ socket, status, connected }: {
                   onChange={(e) => setLocationName(e.target.value)}
                 />
               </Field>
-              <button type="submit" className={button} data-testid="log-location-save">Save</button>
+              <button type="submit" className={button} data-testid="log-location-save" aria-label="Save location">Save</button>
               <button type="button" className={button} onClick={() => setLocationName(null)}>Cancel</button>
             </form>
           )}
