@@ -378,6 +378,17 @@ The Windows target uses a custom NSIS include script (`buildResources/installer.
   1. **"Remove the Windows firewall rules that were added for RigControl Web (inbound TCP 3000 and UDP 4531)?"** — defaults to **Yes** (`MB_DEFBUTTON1`); deletes both rules (directly when elevated, otherwise via a `runas` UAC prompt).
   2. **"Also delete RigControl Web user data (saved settings and login accounts)?"** — defaults to **No** (`MB_DEFBUTTON2`); choosing Yes runs `RMDir /r "$APPDATA\RigControl Web"`, deleting Electron's userData directory (`settings.json`, `users.json`, `auth.json`, `audit.json`). This is the supported way to reset login accounts/settings on reinstall — the unconditional `deleteAppDataOnUninstall` electron-builder flag is deliberately **not** used, since the data folder otherwise survives a normal uninstall/reinstall.
 
+## Power Use
+
+The app is meant to run all day on a laptop battery, so nothing should wake the CPU or GPU when there is no new work.
+
+- **No idle `requestAnimationFrame` loops.** `SpectrumHamlibPanel` draws only when `spectrum-data` arrives; `SpectrumAudioPanel` runs on a timer at about 15 frames a second ("Live") and checks twice a second when there is no audio.
+- **Spectrum frames are capped at 10 a second** in all three sources (`server/spectrumThrottle.ts`), before decoding, parsing or FFT where possible.
+- **Short timers stop when idle.** The browser CW keyer's 4 ms tick runs only while an element is being sent or a paddle is held.
+- **AudioWorklet messages are batched** (`CaptureProcessor` posts 960 samples, not each 128-sample quantum).
+- **No looping CSS animations** on anything that stays on screen; spinners for short operations are fine.
+- Electron sets `force_low_power_gpu`.
+
 ## Known Issues / Tech Debt
 
 - `rigctld` binary is assumed to be in system PATH (or `bin/[platform]/rigctld` in Electron builds).

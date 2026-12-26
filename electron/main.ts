@@ -6,6 +6,8 @@ import { execSync } from 'child_process';
 import isDev from 'electron-is-dev';
 
 app.setName('RigControl Web');
+// On laptops with two GPUs, stay on the integrated one; this UI never needs the discrete GPU.
+app.commandLine.appendSwitch('force_low_power_gpu');
 if (process.platform === 'linux' && typeof (app as any).setDesktopFileName === 'function') {
   (app as any).setDesktopFileName('rigcontrol-web.desktop');
 }

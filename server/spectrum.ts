@@ -1,3 +1,4 @@
+import { createFrameGate } from "./spectrumThrottle.ts";
 import dgram from "dgram";
 import os from "os";
 import type { ServerContext } from "./context.ts";
@@ -24,6 +25,9 @@ export function startSpectrumListener(ctx: ServerContext): void {
     ctx.spectrumSocket = null;
   });
 
+  // One gate per scope id, so a dual-scope radio can't have one scope starve the other.
+  const frameGates = new Map<unknown, ReturnType<typeof createFrameGate>>();
+
   sock.on("message", (msg, rinfo) => {
     vlogSpectrum(`[SPECTRUM] UDP packet received: ${msg.length} bytes from ${rinfo.address}:${rinfo.port}`);
 
@@ -44,6 +48,11 @@ export function startSpectrumListener(ctx: ServerContext): void {
     }
 
     vlogSpectrum(`[SPECTRUM] seq=${packet.seq} type=${spectrum.type} centerFreq=${spectrum.centerFreq} length=${spectrum.length} dataLen=${(spectrum.data ?? "").length}`);
+
+    // Rate cap (battery). Applied after the status-only check so those packets don't use up slots.
+    let frameGate = frameGates.get(spectrum.id);
+    if (!frameGate) frameGates.set(spectrum.id, (frameGate = createFrameGate()));
+    if (!frameGate()) return;
 
     const hexData: string = spectrum.data || "";
     if (hexData.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hexData)) {

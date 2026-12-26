@@ -155,6 +155,7 @@ export function useCWKeyer({ socket, connected, localAudioOutputDevice, pttKeyRe
   const emitCwPaddle = (dit: boolean, dah: boolean, straight: boolean) => {
     const t = performance.now() - cwConnectTimeRef.current;
     socket?.emit("cw-paddle", { dit, dah, straight, t });
+    if ((dit || dah) && cwSettingsRef.current.mode !== 'straight') startKeyerTick();
   };
 
   // ── Keyer tick state machine ──────────────────────────────────────────────
@@ -228,6 +229,12 @@ export function useCWKeyer({ socket, connected, localAudioOutputDevice, pttKeyRe
           }
         }
       }
+      // Stop ticking once idle with no paddle held, rather than waking 250 times a second
+      // for as long as the keyer is enabled. emitCwPaddle restarts it on the next press.
+      if (s.machine === 'IDLE' && !ditPressedRef.current && !dahPressedRef.current) {
+        cwTickTimerRef.current = null;
+        return;
+      }
       cwTickTimerRef.current = setTimeout(tick, 4);
     };
     cwTickTimerRef.current = setTimeout(tick, 4);
@@ -254,9 +261,6 @@ export function useCWKeyer({ socket, connected, localAudioOutputDevice, pttKeyRe
       return;
     }
     initSidetone();
-    if (settings.mode !== 'straight') {
-      startKeyerTick();
-    }
 
     const isTypingTarget = (el: Element | null) => {
       if (!el) return false;
