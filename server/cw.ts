@@ -447,6 +447,11 @@ export function registerCwHandlers(socket: Socket, ctx: ServerContext): void {
   socket.on("cw-stop-text", () => stopCwText(ctx));
 
   socket.on("update-cw-settings", async (partial: Partial<typeof ctx.cwSettings>) => {
+    // The key must come up by the method that put it down, before the method changes.
+    if (partial.enabled === false || (partial.keyingMethod && partial.keyingMethod !== ctx.cwSettings.keyingMethod)) {
+      stopCwText(ctx);
+      cwSetKey(ctx, false);
+    }
     const oldPolarity = ctx.cwSettings.serialKeyPolarity;
     ctx.cwSettings = { ...ctx.cwSettings, ...partial };
     const polarityChanged = partial.serialKeyPolarity !== undefined && partial.serialKeyPolarity !== oldPolarity;

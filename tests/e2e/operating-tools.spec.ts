@@ -78,8 +78,11 @@ test.describe('Operating tools', () => {
       await page.getByRole('button', { name: 'CAT PTT', exact: true }).click();
       await page.locator('button:has(svg.lucide-x)').click();
       await modeSelect.selectOption('CW');
-      await page.getByTestId('macro-1').click();
-      await expect(tools).toContainText('Sending: CQ POTA DE ADMIN ADMIN K');
+      // The server refuses until the radio itself confirms CW, which can lag the mode shown here.
+      await expect(async () => {
+        await page.getByTestId('macro-1').click();
+        await expect(tools).toContainText('Sending: CQ POTA DE ADMIN ADMIN K', { timeout: 1500 });
+      }).toPass({ timeout: 15_000 });
       await page.keyboard.press('Escape');
       await expect(tools).not.toContainText('Sending:');
       await expect(page.getByTestId('macro-stop')).toBeDisabled();
