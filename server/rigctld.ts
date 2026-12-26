@@ -6,7 +6,7 @@ import type { ServerContext } from "./context.ts";
 import { vlogRig as vlog } from "./vlog.ts";
 import { sanitizePttSettings, CM108_AUTO, type PttType } from "./ptt.ts";
 import { resolveCm108Path } from "./hidraw.ts";
-import { parseRigExtraCapabilities, applyVfoCaps } from "./rigCaps.ts";
+import { parseRigExtraCapabilities, parseMaxTxWatts, applyVfoCaps } from "./rigCaps.ts";
 import { applyRigIdentity } from "./agcOff.ts";
 
 // Hamlib's Dummy rigs (1 = Dummy, 6 = Dummy No VFO) have no serial port; the usual stand-in for
@@ -245,6 +245,7 @@ export function fetchRadioCapabilities(ctx: ServerContext, rigNumber: string): P
 
       const lines = stdout.split('\n');
       ctx.rigExtraCaps = parseRigExtraCapabilities(lines);
+      ctx.rigMaxWatts = parseMaxTxWatts(lines);
 
       const preampLine = lines.find(line => line.trim().startsWith('Preamp:'));
       ctx.rigctldSettings.preampCapabilities = preampLine
