@@ -21,6 +21,7 @@ import { startSpectrumListener, stopSpectrumListener } from "./server/spectrum.t
 import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
+import { createLogbook } from "./server/logbook.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
 import { resolvePort, probePort, saveConfiguredPort } from "./server/serverConfig.ts";
 import {
@@ -167,6 +168,10 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   // Open CW keyer serial port if needed
   await syncKeyerPort(ctx);
 
+  // Local QSO log, Wavelog sync and radio-state push
+  const logbook = createLogbook(ctx, dataDir);
+  logbook.start();
+
   // Initialize auth (loads/generates JWT secret, seeds default ADMIN user)
   await initAuth(ctx);
 
@@ -286,6 +291,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerSolarHandlers(socket, ctx);
     pushSolarData(socket, ctx);
     registerAdminHandlers(socket, ctx);
+    logbook.register(socket);
     registerDiagnosticsHandlers(socket, ctx);
     registerSettingsHandlers(
       socket,
@@ -522,6 +528,8 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     done = step("stopDxCluster");
     stopDxCluster(ctx, "server shutdown");
     done();
+
+    logbook.stop();
 
     done = step("stopUpdateChecks");
     stopUpdateChecks(ctx);

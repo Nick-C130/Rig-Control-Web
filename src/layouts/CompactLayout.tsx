@@ -37,6 +37,7 @@ import VideoFeedPanel, { VideoFeedHeaderActions } from "../panels/VideoFeedPanel
 import { AudioFeedHeaderActions } from "../panels/AudioFeedPanel";
 import ControlsPanel from "../panels/ControlsPanel";
 import CwDecodePanel from "../panels/CwDecodePanel";
+import LogbookPanel from "../panels/LogbookPanel";
 import Ft8DecodePanel, { Ft8DepthSelect } from "../panels/Ft8DecodePanel";
 import type { Ft8Decode, Ft8Depth } from "../ft8Decoder";
 import { SpotSettingsGear } from "../panels/SpotsPanel";
@@ -50,8 +51,8 @@ export type { GridLayoutCallbacks };
 
 const COMPACT_PANEL_TYPES: PanelType[] = [
   'vfo', 'smeter', 'video_feed', 'audio_feed', 'controls', 'rflevels',
-  'cwdecode', 'ft8decode', 'commandconsole', 'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'solar', 'mufmap', 'propagation',
-  'spectrum_hamlib', 'spectrum_audio',
+  'cwdecode', 'ft8decode', 'commandconsole', 'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'solar', 'mufmap',
+  'spectrum_hamlib', 'spectrum_audio', 'logbook', 'propagation',
 ];
 
 export type CompactSegment =
@@ -772,6 +773,9 @@ function CompactLayout({
             />
           </PanelChrome>
         );
+
+      case 'logbook':
+        return <LogbookPanel socket={socket} status={status} connected={connected} />;
 
       case 'cwdecode':
         return (
