@@ -23,6 +23,8 @@ export interface OperatingContextValue {
   note: string | null;
   goToBand: (band: Band) => void;
   goTo: (freq: number, mode: string) => void;
+  /** Moves the VFO, leaving the mode alone. */
+  tune: (hz: number) => void;
   presets: Preset[];
   setPresets: (next: Preset[] | ((prev: Preset[]) => Preset[])) => void;
   macros: TxMacros;

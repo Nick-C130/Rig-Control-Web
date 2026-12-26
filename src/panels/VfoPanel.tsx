@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useRef } from "react";
+import { useWheelTune } from "../hooks/useWheelTune";
 import { Pencil, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn, formatStep } from "../utils";
 import { VFO_STEPS } from "../constants";
@@ -23,7 +24,7 @@ export interface VfoPanelProps {
   splitSupported?: boolean;
   /** The radio reports its active VFO; when false RigControl tracks it. */
   vfoReadable?: boolean;
-  adjustVfoFrequency: (targetVfo: "A" | "B", direction: 1 | -1) => void;
+  adjustVfoFrequency: (targetVfo: "A" | "B", steps: number) => void;
   handleSetVFO: (vfo: string) => void;
   handleToggleSplit: () => void;
   handleSetFreq: (freq: string) => void;
@@ -42,7 +43,7 @@ export interface VfoCollapsedHeaderProps {
   localMode: string | undefined;
   vfoStep: number;
   connected: boolean;
-  adjustVfoFrequency: (targetVfo: "A" | "B", direction: 1 | -1) => void;
+  adjustVfoFrequency: (targetVfo: "A" | "B", steps: number) => void;
 }
 
 export function VfoCollapsedHeader({
@@ -205,7 +206,7 @@ interface VfoFreqStepButtonsProps {
   vfoIsA: boolean;
   vfoStep: number;
   connected: boolean;
-  adjustVfoFrequency: (targetVfo: "A" | "B", direction: 1 | -1) => void;
+  adjustVfoFrequency: (targetVfo: "A" | "B", steps: number) => void;
 }
 
 function VfoFreqStepButtons({ size, vfoIsA, vfoStep, connected, adjustVfoFrequency }: VfoFreqStepButtonsProps) {
@@ -251,13 +252,16 @@ interface VfoFrequencyInputProps {
   setInputVfoA: React.Dispatch<React.SetStateAction<string>>;
   setInputVfoB: React.Dispatch<React.SetStateAction<string>>;
   handleSetFreq: (freq: string) => void;
+  adjustVfoFrequency: (targetVfo: "A" | "B", steps: number) => void;
 }
 
 function VfoFrequencyInput({
   size, status, connected, vfoKnown, vfoIsA, vfoStep,
-  inputVfoA, inputVfoB, setInputVfoA, setInputVfoB, handleSetFreq,
+  inputVfoA, inputVfoB, setInputVfoA, setInputVfoB, handleSetFreq, adjustVfoFrequency,
 }: VfoFrequencyInputProps) {
   const isCompact = size === "compact";
+  const wheelRef = useRef<HTMLDivElement>(null);
+  useWheelTune(wheelRef, connected && vfoKnown, steps => adjustVfoFrequency(vfoIsA ? "A" : "B", steps));
   const colorClass = cn(
     status.isSplit
       ? (status.vfo === status.txVFO ? "text-red-500 hover:bg-red-500/10 focus:bg-red-500/10 border-red-500/30 focus:border-red-500/50" : "text-amber-500 hover:bg-amber-500/10 focus:bg-amber-500/10 border-amber-500/30 focus:border-amber-500/50")
@@ -291,7 +295,7 @@ function VfoFrequencyInput({
 
   if (isCompact) {
     return (
-      <div className="relative group flex items-baseline justify-center gap-2 py-1">
+      <div ref={wheelRef} className="relative group flex items-baseline justify-center gap-2 py-1">
         {input}
         <span className={cn("text-sm font-bold", mhzColorClass)}>MHz</span>
         <Pencil size={12} className={cn(
@@ -303,7 +307,7 @@ function VfoFrequencyInput({
   }
 
   return (
-    <div className="flex items-baseline justify-center gap-2">
+    <div ref={wheelRef} className="flex items-baseline justify-center gap-2">
       {input}
       <span className={cn("text-sm font-bold flex-shrink-0", mhzColorClass)}>MHz</span>
     </div>
@@ -417,6 +421,7 @@ export default function VfoPanel({
           setInputVfoA={setInputVfoA}
           setInputVfoB={setInputVfoB}
           handleSetFreq={handleSetFreq}
+          adjustVfoFrequency={adjustVfoFrequency}
         />
 
         <VfoStepSelector size="compact" vfoStep={vfoStep} setVfoStep={setVfoStep} connected={connected} />
@@ -461,6 +466,7 @@ export default function VfoPanel({
         setInputVfoA={setInputVfoA}
         setInputVfoB={setInputVfoB}
         handleSetFreq={handleSetFreq}
+        adjustVfoFrequency={adjustVfoFrequency}
       />
 
       <VfoStepSelector size="phone" vfoStep={vfoStep} setVfoStep={setVfoStep} connected={connected} />
