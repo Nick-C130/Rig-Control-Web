@@ -11,7 +11,7 @@ import {
   LOG_MODES, type Qso,
 } from "./adif.ts";
 import {
-  WavelogError, defaultWavelogConfig, lookupCall, normalizeWavelogUrl, pushRadioState,
+  WavelogError, defaultWavelogConfig, gridsConsistent, lookupCall, normalizeWavelogUrl, pushRadioState,
   testConnection, uploadQso, wavelogMode, type WavelogConfig,
 } from "./wavelog.ts";
 
@@ -35,16 +35,41 @@ export interface StationSettings {
   myState: string;
   myGrid: string;
   txPower: string;
+  /** The saved or Wavelog location these fields came from; "" once edited by hand. */
+  locationKey: string;
+}
+
+/** A place you operate from, saved here. Wavelog's own station locations need no saving. */
+export interface SavedLocation {
+  id: string;
+  name: string;
+  stationCallsign: string;
+  myPark: string;
+  myState: string;
+  myGrid: string;
+  stationProfileId: number | null;
+}
+
+export interface LocationChoice {
+  key: string;
+  label: string;
+  source: "saved" | "wavelog";
+  stationCallsign: string;
+  myPark: string;
+  myState: string;
+  myGrid: string;
+  stationProfileId: number | null;
 }
 
 const emptyStation = (): StationSettings => ({
-  stationCallsign: "", operator: "", myPark: "", myState: "", myGrid: "", txPower: "",
+  stationCallsign: "", operator: "", myPark: "", myState: "", myGrid: "", txPower: "", locationKey: "",
 });
 
 interface LogFile {
   version: 1;
   station: StationSettings;
   qsos: LoggedQso[];
+  locations: SavedLocation[];
 }
 
 const CALL_RE = /^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9/]{3,20}$/;
@@ -149,7 +174,7 @@ function writeJsonAtomic(file: string, data: unknown, mode?: number): void {
 }
 
 function loadLog(file: string): LogFile {
-  const empty: LogFile = { version: 1, station: emptyStation(), qsos: [] };
+  const empty: LogFile = { version: 1, station: emptyStation(), qsos: [], locations: [] };
   if (!fs.existsSync(file) && !fs.existsSync(`${file}.bak`)) return empty;
   let data = readJson<LogFile>(file);
   if (!data || !Array.isArray(data.qsos)) {
@@ -162,7 +187,12 @@ function loadLog(file: string): LogFile {
     data = readJson<LogFile>(`${file}.bak`);
   }
   if (!data || !Array.isArray(data.qsos)) return empty;
-  return { version: 1, station: { ...emptyStation(), ...data.station }, qsos: data.qsos };
+  return {
+    version: 1,
+    station: { ...emptyStation(), ...data.station },
+    qsos: data.qsos,
+    locations: Array.isArray(data.locations) ? data.locations : [],
+  };
 }
 
 const TICK_MS = 2_000;
@@ -170,6 +200,8 @@ const SYNC_EVERY_MS = 30_000;
 // Wavelog drops a radio it hasn't heard from in a while, so an unchanged state is re-sent.
 const RADIO_HEARTBEAT_MS = 60_000;
 const RADIO_RETRY_MS = 30_000;
+const STATIONS_EVERY_MS = 10 * 60_000;
+const STATIONS_RETRY_MS = 60_000;
 
 export interface Logbook {
   register(socket: Socket): void;
@@ -202,10 +234,38 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
   let radioSentAt = 0;
   let radioNotBefore = 0;
   let day = utcDay();
+  let stationsDueAt = 0;
   let timer: NodeJS.Timeout | null = null;
   const stationListeners = new Set<(station: Readonly<StationSettings>) => void>();
 
   const configured = () => !!config.url && !!config.token;
+
+  const locationChoices = (): LocationChoice[] => [
+    ...log.locations.map((l) => ({
+      key: `saved:${l.id}`,
+      label: l.name,
+      source: "saved" as const,
+      stationCallsign: l.stationCallsign,
+      myPark: l.myPark,
+      myState: l.myState,
+      myGrid: l.myGrid,
+      stationProfileId: l.stationProfileId,
+    })),
+    ...config.stations.map((s) => {
+      // A location on a grid boundary lists several squares; a QSO carries one.
+      const myGrid = s.gridsquare.split(",")[0].trim().toUpperCase().slice(0, 8);
+      return {
+        key: `wavelog:${s.id}`,
+        label: s.name,
+        source: "wavelog" as const,
+        stationCallsign: s.callsign.toUpperCase(),
+        myPark: parksField(s.pota).parks,
+        myState: s.state.toUpperCase().slice(0, 10),
+        myGrid,
+        stationProfileId: s.id,
+      };
+    }),
+  ];
 
   const snapshot = () => {
     const qsos = log.qsos.filter((q) => !q.deleted);
@@ -213,6 +273,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     return {
       qsos,
       station: log.station,
+      locations: locationChoices(),
       activation: {
         park: parseParks(log.station.myPark)[0] ?? "",
         utcDay: today,
@@ -225,6 +286,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
         stationGrid: config.stationGrid,
         syncQsos: config.syncQsos,
         pushRadio: config.pushRadio,
+        stations: config.stations,
         radioName: config.radioName,
         pending: qsos.filter((q) => q.sync === "pending").length,
         failed: qsos.filter((q) => q.sync === "error").length,
@@ -246,6 +308,98 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     } catch (e: any) {
       console.error("[LOG] Failed to save the log:", e);
       return `Could not save the log: ${e?.message ?? e}`;
+    }
+  };
+
+  const setStation = (next: StationSettings): { ok: boolean; error?: string } => {
+    const previous = log.station;
+    log.station = next;
+    const saveError = persist();
+    if (saveError) {
+      log.station = previous;
+      return { ok: false, error: saveError };
+    }
+    broadcast();
+    if (JSON.stringify(previous) !== JSON.stringify(next)) {
+      for (const listener of stationListeners) listener({ ...next });
+    }
+    return { ok: true };
+  };
+
+  const persistConfig = (next: WavelogConfig): string | undefined => {
+    try {
+      writeJsonAtomic(configFile, next, 0o600);
+    } catch (e: any) {
+      return `Could not save the Wavelog settings: ${e?.message ?? e}`;
+    }
+    Object.assign(config, next);
+    return undefined;
+  };
+
+  /** Fills callsign, park, state and grid from a location, and uploads to its Wavelog station. */
+  const selectLocation = (key: unknown): { ok: boolean; error?: string } => {
+    const choice = locationChoices().find((c) => c.key === key);
+    if (!choice) return { ok: false, error: "That location no longer exists" };
+    const profile = config.stations.find((s) => s.id === choice.stationProfileId);
+    if (profile) {
+      const error = persistConfig({ ...config, stationProfileId: profile.id, stationGrid: profile.gridsquare.toUpperCase() });
+      if (error) return { ok: false, error };
+    }
+    return setStation({
+      ...log.station,
+      stationCallsign: choice.stationCallsign || log.station.stationCallsign,
+      myPark: choice.myPark,
+      myState: choice.myState,
+      myGrid: choice.myGrid,
+      locationKey: choice.key,
+    });
+  };
+
+  /** Saves the current fields under a name, replacing a saved location of the same name. */
+  const saveLocation = (name: unknown): { ok: boolean; error?: string } => {
+    const label = text(name, 60);
+    if (!label) return { ok: false, error: "Give the location a name" };
+    const previous = log.locations;
+    const existing = previous.find((l) => l.name.toLowerCase() === label.toLowerCase());
+    const { stationCallsign, myPark, myState, myGrid } = log.station;
+    const saved: SavedLocation = {
+      id: existing?.id ?? crypto.randomUUID(),
+      name: label,
+      stationCallsign,
+      myPark,
+      myState,
+      myGrid,
+      stationProfileId: config.stationProfileId,
+    };
+    log.locations = existing ? previous.map((l) => (l === existing ? saved : l)) : [...previous, saved];
+    const result = setStation({ ...log.station, locationKey: `saved:${saved.id}` });
+    if (!result.ok) log.locations = previous;
+    return result;
+  };
+
+  const deleteLocation = (key: unknown): { ok: boolean; error?: string } => {
+    const previous = log.locations;
+    log.locations = previous.filter((l) => `saved:${l.id}` !== key);
+    if (log.locations.length === previous.length) return { ok: false, error: "That location no longer exists" };
+    const result = setStation(
+      log.station.locationKey === key ? { ...log.station, locationKey: "" } : log.station,
+    );
+    if (!result.ok) log.locations = previous;
+    return result;
+  };
+
+  const refreshStations = async (now = Date.now()): Promise<void> => {
+    if (!configured()) return;
+    stationsDueAt = now + STATIONS_RETRY_MS;
+    try {
+      const { stations, missingScopes } = await testConnection(config);
+      if (missingScopes.includes("station:read")) return;
+      stationsDueAt = now + STATIONS_EVERY_MS;
+      if (JSON.stringify(stations) === JSON.stringify(config.stations)) return;
+      persistConfig({ ...config, stations });
+      broadcast();
+    } catch {
+      // Offline or misconfigured: keep the cached list. Sync and the test button report why.
     }
   };
 
@@ -318,7 +472,10 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
         break;
       }
       const rev = qso.rev;
-      const gridMatches = !!config.stationGrid && config.stationGrid.toUpperCase().startsWith(qso.myGrid.slice(0, 4));
+      // Judge the grid against the station this QSO goes to, which may not be the current one.
+      const stationGrid = config.stations.find((s) => s.id === stationProfileId)?.gridsquare
+        ?? (stationProfileId === config.stationProfileId ? config.stationGrid : "");
+      const gridMatches = gridsConsistent(qso.myGrid, stationGrid);
       const adif = adifRecord(gridMatches ? qso : { ...qso, myGrid: "" });
       let result: { state: SyncState; error?: string };
       try {
@@ -402,6 +559,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
       broadcast(); // the activation count restarts at 00:00 UTC
     }
     void pushRadio(now);
+    if (now >= stationsDueAt) void refreshStations(now);
     if (now - lastSyncAttempt >= SYNC_EVERY_MS && log.qsos.some((q) => !q.deleted && q.sync === "pending")) {
       void syncNow();
     }
@@ -417,6 +575,8 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     if (token) next.token = token;
     // Never send a saved token to a different server.
     else if (input?.clearToken || (config.url && new URL(config.url).host !== (next.url && new URL(next.url).host))) next.token = "";
+    // Station ids mean nothing on another server.
+    if (next.url !== config.url) Object.assign(next, { stations: [], stationProfileId: null, stationGrid: "" });
     if (input?.stationProfileId !== undefined) {
       const id = Number(input.stationProfileId);
       next.stationProfileId = Number.isInteger(id) && id > 0 ? id : null;
@@ -425,18 +585,15 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     if (input?.syncQsos !== undefined) next.syncQsos = input.syncQsos === true;
     if (input?.pushRadio !== undefined) next.pushRadio = input.pushRadio === true;
     if (input?.radioName !== undefined) next.radioName = text(input.radioName, 100) || "RigControl Web";
-    try {
-      writeJsonAtomic(configFile, next, 0o600);
-    } catch (e: any) {
-      return { ok: false, error: `Could not save the Wavelog settings: ${e?.message ?? e}` };
-    }
-    Object.assign(config, next);
+    const saveError = persistConfig(next);
+    if (saveError) return { ok: false, error: saveError };
     status.syncError = "";
     status.radioError = "";
     radioSent = "";
     radioNotBefore = 0;
     syncNotBefore = 0;
     broadcast();
+    void refreshStations();
     void syncNow();
     return { ok: true };
   };
@@ -473,19 +630,14 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     on("log:set-station", (data) => {
       const { station, error } = sanitizeStation(data, log.station);
       if (error) return { ok: false, error };
-      const previous = log.station;
-      log.station = station;
-      const saveError = persist();
-      if (saveError) {
-        log.station = previous;
-        return { ok: false, error: saveError };
-      }
-      broadcast();
-      if (JSON.stringify(previous) !== JSON.stringify(station)) {
-        for (const listener of stationListeners) listener({ ...station });
-      }
-      return { ok: true };
+      // Changing where or who by hand means it is no longer the selected location.
+      const moved = (["stationCallsign", "myPark", "myState", "myGrid"] as const)
+        .some((k) => station[k] !== log.station[k]);
+      return setStation(moved ? { ...station, locationKey: "" } : station);
     });
+    on("log:select-location", (data) => selectLocation(data?.key));
+    on("log:save-location", (data) => saveLocation(data?.name));
+    on("log:delete-location", (data) => deleteLocation(data?.key));
     on("log:sync-now", async (data) => {
       if (data?.retryFailed) {
         for (const q of log.qsos) {
@@ -503,7 +655,14 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
       return { ok: !status.syncError, error: status.syncError || undefined };
     });
     on("wavelog:set-config", saveConfig, true);
-    on("wavelog:test", async () => ({ ok: true, ...(await testConnection(config)) }), true);
+    on("wavelog:test", async () => {
+      const result = await testConnection(config);
+      if (!result.missingScopes.includes("station:read")) {
+        persistConfig({ ...config, stations: result.stations });
+        broadcast();
+      }
+      return { ok: true, ...result };
+    }, true);
     on("wavelog:lookup", async (data) => {
       const call = text(data?.call, 20).toUpperCase();
       if (!configured() || !CALL_RE.test(call)) return { ok: false };

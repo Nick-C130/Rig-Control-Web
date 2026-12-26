@@ -10,6 +10,8 @@ export interface WavelogConfig {
   syncQsos: boolean;
   pushRadio: boolean;
   radioName: string;
+  /** Last station-location list fetched, kept so locations can be picked with no internet. */
+  stations: WavelogStation[];
 }
 
 export interface WavelogStation {
@@ -18,6 +20,7 @@ export interface WavelogStation {
   callsign: string;
   gridsquare: string;
   pota: string;
+  state: string;
 }
 
 export interface WavelogLookup {
@@ -37,6 +40,7 @@ export function defaultWavelogConfig(): WavelogConfig {
     syncQsos: true,
     pushRadio: true,
     radioName: "RigControl Web",
+    stations: [],
   };
 }
 
@@ -125,9 +129,19 @@ export async function testConnection(config: Pick<WavelogConfig, "url" | "token"
       callsign: String(r.callsign ?? ""),
       gridsquare: String(r.gridsquare ?? ""),
       pota: String(r.pota ?? ""),
+      state: String(r.state ?? ""),
     }));
   }
   return { stations, missingScopes };
+}
+
+/** Wavelog's own rule for a QSO grid against its station location: one must prefix the other. */
+export function gridsConsistent(qsoGrid: string, stationGrid: string): boolean {
+  const mine = qsoGrid.trim().toUpperCase();
+  if (!mine || !stationGrid.trim()) return false;
+  return stationGrid.toUpperCase().split(",").map((g) => g.trim()).some(
+    (g) => mine.startsWith(g) || g.startsWith(mine),
+  );
 }
 
 /** Imports one ADIF record. Wavelog skips duplicates, so retrying after a lost reply is safe. */
