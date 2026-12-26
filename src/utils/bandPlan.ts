@@ -76,6 +76,13 @@ export const POWER_LIMITS: Record<Exclude<LicenceClass, 'none'>, { ssb: number; 
   advanced: { ssb: 400, other: 120 },
 };
 
+/** The highest power to offer: the radio's maximum, or the licence class limit for this mode if lower. */
+export function powerLimitWatts(licence: LicenceClass, mode: string, radioMaxWatts: number): number {
+  if (licence === 'none') return radioMaxWatts;
+  const ssb = /^(PKT)?[UL]SB$/i.test(mode);
+  return Math.min(radioMaxWatts, POWER_LIMITS[licence][ssb ? 'ssb' : 'other']);
+}
+
 export const HF_LIMIT_HZ = 30_000_000;
 
 export function bandForFreq(hz: number): Band | null {
@@ -140,28 +147,8 @@ export function privilegeWarnings(i: PrivilegeInput): string[] {
   return warnings;
 }
 
-const USE_NAMES: Record<SegmentUse, string> = { cw: 'CW', data: 'data', voice: 'voice', beacon: 'beacon' };
-
 export function segmentAt(hz: number): Segment | null {
   return bandForFreq(hz)?.segments.find(s => hz >= s.from && hz < s.to) ?? null;
-}
-
-/** Band-plan advice (not a legal limit). CW is accepted everywhere except the beacon segments. */
-export function bandPlanNote(hz: number, mode: string, bandwidthHz?: number): string | null {
-  if (!mode) return null;
-  const band = bandForFreq(hz);
-  if (!band) return null;
-  const [lo, hi] = occupiedRange(hz, mode, bandwidthHz);
-  const beacon = band.segments.find(s => s.use === 'beacon' && lo < s.to && hi > s.from);
-  if (beacon) return 'Band plan: this is a beacon segment, keep clear.';
-  const kind = modeClass(mode);
-  if (kind === 'cw') return null;
-  // A data signal sits above a USB dial frequency, so judge by the middle of the signal.
-  const here = segmentAt(Math.round((lo + hi) / 2));
-  if (!here || here.use === kind) return null;
-  // FT8 and FT4 dial frequencies are accepted even where they sit beside another segment.
-  if (kind === 'data' && (hz === band.ft8 || hz === band.ft4)) return null;
-  return `Band plan: this is a ${USE_NAMES[here.use]} segment.`;
 }
 
 export interface Preset { id: string; label: string; freq: number; mode: string }

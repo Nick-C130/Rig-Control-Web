@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { test, expect } from '../fixtures/test.ts';
@@ -11,6 +12,14 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['microphone'] });
 
 // Status bar, band buttons, licence warnings, power control and TX macros under the VFO.
+async function setLicence(page: Page, licence: string) {
+  await openSettings(page);
+  // The modal reopens on whichever tab was used last.
+  await page.getByRole('button', { name: 'rigctld', exact: true }).click();
+  await page.getByTestId('licence-class').selectOption(licence);
+  await page.locator('button:has(svg.lucide-x)').click();
+}
+
 test.describe('Operating tools', () => {
   test.setTimeout(90_000);
 
@@ -32,10 +41,14 @@ test.describe('Operating tools', () => {
       await expect(page.getByTestId('status-utc')).toContainText('UTC');
       await expect(page.getByTestId('status-tx')).toHaveText('RX');
 
-      await page.getByTestId('licence-class').selectOption('foundation');
-      await page.getByRole('button', { name: '10 W', exact: true }).click();
-      await expect(page.getByTestId('power-watts')).toHaveText('~10 W');
-      await expect(page.getByRole('button', { name: '20 W', exact: true })).toHaveCount(0);
+      // Licence and radio power live in General Settings; the power slider reads in watts up to the class limit.
+      await setLicence(page, 'foundation');
+      const slider = page.getByTestId('rflevels-rfpower-slider');
+      await expect(slider).toHaveAttribute('max', '10');
+      await slider.fill('7');
+      await expect(page.getByTestId('rflevels-rfpower-value')).toHaveText('7 W');
+      // The slider sends after a pause; the power warning clears once the radio has the new setting.
+      await expect(warning.filter({ hasText: 'Power is about' })).toHaveCount(0);
 
       await page.getByTestId('band-20m').click();
       await expect(frequency).toHaveValue('14.285000');
@@ -100,7 +113,7 @@ test.describe('Operating tools', () => {
       await expect(page.getByTestId('macro-stop')).toBeDisabled();
     } finally {
       if (await page.getByRole('dialog').count()) await page.getByRole('button', { name: 'Close' }).click();
-      await page.getByTestId('licence-class').selectOption('none');
+      await setLicence(page, 'none');
       if (keyerChanged) {
         await openSettings(page);
         await page.getByRole('button', { name: 'cw', exact: true }).click();
