@@ -170,7 +170,8 @@ async function createWindow() {
   // Only the first call may do this — a later call (macOS 'activate') would
   // try to rebind the already-listening HTTPS port and fail with EADDRINUSE.
   const appPath = isDev ? process.cwd() : app.getAppPath();
-  const userDataPath = isDev ? process.cwd() : app.getPath('userData');
+  // RCW_DATA_DIR lets a run-from-source launcher keep settings and logs outside the code folder.
+  const userDataPath = isDev ? process.env.RCW_DATA_DIR || process.cwd() : app.getPath('userData');
   if (!serverStarted) {
     serverStarted = true;
     serverPort = await startServer(appPath, userDataPath);

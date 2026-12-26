@@ -21,3 +21,5 @@ tests/.rcw-test-data-hardware/
 tests/.auth-hardware/
 playwright-report/
 test-results/
+.deps-stamp
+.build-stamp
