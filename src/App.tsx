@@ -22,6 +22,10 @@ const AudioSettingsModal = lazy(() => import("./modals/AudioSettingsModal"));
 import LoginScreen from "./components/LoginScreen";
 import ChangePasswordModal from "./components/ChangePasswordModal";
 import HeaderMenu from "./components/HeaderMenu";
+import StatusBar, { type RadioState } from "./components/StatusBar";
+import { OperatingContext } from "./components/operating/OperatingContext";
+import { useOperating } from "./components/operating/useOperating";
+import { useStationLog } from "./hooks/useStationLog";
 import { NoticeAction, NoticeDismiss, noticeToneClasses, type NoticeActionSpec, type NoticeTone } from "./components/HeaderNoticeParts";
 import { useAuth, nsKey } from "./hooks/useAuth";
 import { useUpdateNotice } from "./hooks/useUpdateNotice";
@@ -778,6 +782,23 @@ export default function App() {
     await initLocalAudioPipeline();
   }, [socket, initLocalAudioPipeline]);
 
+  const stationLog = useStationLog(socket);
+  const operating = useOperating({
+    socket,
+    callsign: currentUser?.callsign ?? "",
+    connected: effectivelyConnected,
+    frequency: status.frequency,
+    mode: status.mode,
+    bandwidth: status.bandwidth,
+    rfPower: status.rfpower,
+    rigNumber: rigctldSettings.rigNumber,
+    availableModes,
+    park: stationLog.log?.park ?? "",
+    setFrequency: handleSetFreq,
+    setMode: handleSetMode,
+    setPower: (fraction: number) => { setLocalRFPower(fraction); handleSetLevel("RFPOWER", fraction); },
+  });
+
   // ── Auth gates ────────────────────────────────────────────────────────────
   if (authState === "unknown") {
     return <div className="min-h-screen bg-app" />;
@@ -832,6 +853,8 @@ export default function App() {
         : { tone: 'red', text: 'Radio not responding — check it is on and the CAT cable is seated', shortText: 'Radio not responding', testId: 'radio-silent-banner' }
     : status?.powerState === 'off'
       ? { tone: 'red', text: 'Radio powered down — Power on to resume', shortText: 'Radio powered down' }
+      : operating.warnings.length > 0
+        ? { tone: 'red' as NoticeTone, text: operating.warnings.join(' '), shortText: operating.warnings[0], testId: 'privilege-notice' }
       : cwSettings.enabled && connected && !['CW', 'CWR', 'CW-R'].includes(status?.mode || '')
         ? { tone: 'amber', text: 'Radio not in CW mode — Switch mode to key', shortText: 'Not in CW mode' }
         : updateNotice.show && updateNotice.info?.latestVersion && updateNotice.info.url
@@ -844,6 +867,19 @@ export default function App() {
               onDismiss: { label: 'Dismiss update notice', onClick: updateNotice.dismiss, testId: 'update-notice-dismiss' },
             }
           : null;
+
+  const radioState: RadioState = status?.powerState === 'off' ? 'off'
+    : connected ? 'connected'
+    : rigConnecting ? 'connecting'
+    : 'disconnected';
+  const statusBar = (
+    <StatusBar
+      radio={radioState}
+      transmitting={connected && (status.ptt || cwKeyActive || !!operating.macros.cwSending)}
+      log={stationLog.log}
+      onSetPark={stationLog.setPark}
+    />
+  );
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -903,7 +939,7 @@ export default function App() {
                 <span className="block truncate">{headerText}</span>
               </div>
             ) : (
-              <div />
+              statusBar
             )}
             <div className="flex items-center gap-1 justify-self-end">
               <HeaderMenu
@@ -949,17 +985,18 @@ export default function App() {
                 take this slot, and hides it). The header is a 1fr/auto/1fr grid, so the text is centered
                 on the page rather than between the logo and the menu; the title and menu cells keep their
                 natural width, so it truncates before either. */}
-            {headerText ? (
-              <div
-                data-testid="header-custom-text"
-                title={headerText}
-                className="min-w-0 px-2 text-center text-xs sm:text-sm font-bold text-muted"
-              >
-                <span className="block truncate">{headerText}</span>
-              </div>
-            ) : (
-              <div />
-            )}
+            <div className="min-w-0 w-full flex flex-col items-center gap-1">
+              {headerText && (
+                <div
+                  data-testid="header-custom-text"
+                  title={headerText}
+                  className="min-w-0 max-w-full px-2 text-center text-xs sm:text-sm font-bold text-muted"
+                >
+                  <span className="block truncate">{headerText}</span>
+                </div>
+              )}
+              {statusBar}
+            </div>
             <div className="flex items-center gap-2 sm:gap-4 justify-self-end">
               <HeaderMenu
                 variant="expanded"
@@ -1033,6 +1070,7 @@ export default function App() {
         )}
 
         {/* Main Interface */}
+        <OperatingContext.Provider value={operating}>
         {isPhone ? (
           <PhoneLayout
             status={status}
@@ -1425,6 +1463,7 @@ export default function App() {
             setIsSpectrumAudioCollapsed={setIsCompactSpectrumAudioCollapsed}
           />
         )}
+        </OperatingContext.Provider>
 
         {/* Portable Setup Modal */}
         {showSetupModal && (

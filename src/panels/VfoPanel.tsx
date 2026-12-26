@@ -4,6 +4,7 @@ import { cn, formatStep } from "../utils";
 import { VFO_STEPS } from "../constants";
 import type { RigStatus } from "../types";
 import ModeBwPanel from "./ModeBwPanel";
+import OperatingTools from "../components/operating/OperatingTools";
 
 export interface VfoPanelProps {
   variant: "compact" | "phone";
@@ -419,6 +420,8 @@ export default function VfoPanel({
         />
 
         <VfoStepSelector size="compact" vfoStep={vfoStep} setVfoStep={setVfoStep} connected={connected} />
+
+        <OperatingTools />
       </div>
     );
   }
@@ -476,6 +479,8 @@ export default function VfoPanel({
           />
         </div>
       )}
+
+      <OperatingTools />
     </>
   );
 }

@@ -349,6 +349,10 @@ export interface ServerContext {
   // PTT ownership: socket that last asserted PTT on. Lets the server unkey the rig if that
   // socket drops while keyed (e.g. an iOS PWA suspended mid-press) — issue #124.
   pttOwnerSocketId: string | null;
+  /** CW macro being sent (server/cw.ts), so it can be stopped. */
+  cwTextJob: { socketId: string } | null;
+  /** Voice-keyer clip being transmitted (server/voiceKeyer.ts). */
+  voiceJob: { socketId: string; slot: number; frames: Buffer[]; next: number; startedAt: number | null } | null;
 
   // CW keyer state
   cwKeyerProcess: ChildProcess | null;
@@ -610,6 +614,8 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     audioStatus: "stopped",
     activeMicClientId: null,
     pttOwnerSocketId: null,
+    cwTextJob: null,
+    voiceJob: null,
     isAudioEngineReady: false,
     audioEngineError: null,
     outboundTimer: null,
