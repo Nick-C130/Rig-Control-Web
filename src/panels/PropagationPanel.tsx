@@ -63,7 +63,7 @@ function StationForm({ station, loginCallsign, onSave }: StationFormProps) {
         Grid square
         <input className={input} value={grid} maxLength={6} onChange={e => setGrid(e.target.value)} />
       </label>
-      <button type="submit" className="px-2 py-1 rounded font-bold uppercase bg-sky-600 text-white">Save</button>
+      <button type="submit" aria-label="Save station" className="px-2 py-1 rounded font-bold uppercase bg-sky-600 text-white">Save</button>
       {error && <p className="w-full text-red-400">{error}</p>}
     </form>
   );
