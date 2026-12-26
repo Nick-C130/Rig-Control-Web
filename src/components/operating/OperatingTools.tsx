@@ -27,7 +27,7 @@ export default function OperatingTools() {
 
   return (
     <div className="space-y-2 border-t border-line pt-2" data-testid="operating-tools">
-      <BandBar frequencyHz={frequencyHz} mode={mode} bandwidthHz={ctx.bandwidthHz} licence={licence} />
+      <BandBar frequencyHz={frequencyHz} mode={mode} bandwidthHz={ctx.bandwidthHz} licence={licence} onTune={connected ? ctx.tune : undefined} />
 
       {ctx.warnings.map(w => (
         <div key={w} role="alert" data-testid="privilege-warning" className="text-xs font-bold text-red-500 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">{w}</div>

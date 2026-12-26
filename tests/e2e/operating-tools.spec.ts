@@ -51,6 +51,18 @@ test.describe('Operating tools', () => {
       await tools.getByRole('button', { name: 'FT8 40', exact: true }).click();
       await expect(frequency).toHaveValue('7.074000');
 
+      // Clicking the middle of the 40 m bar (7.000-7.300) tunes there; the wheel steps from it.
+      const bar = page.getByTestId('band-bar-tune');
+      const box = (await bar.boundingBox())!;
+      await bar.click({ position: { x: box.width / 2, y: box.height - 4 } });
+      await expect(frequency).toHaveValue('7.150000');
+      await tools.locator('xpath=..').getByRole('button', { name: '1k', exact: true }).last().click();
+      await frequency.hover();
+      await page.mouse.wheel(0, -100);
+      await expect(frequency).toHaveValue('7.151000');
+      await page.mouse.wheel(0, 100);
+      await expect(frequency).toHaveValue('7.150000');
+
       // Record a voice clip with the browser's fake microphone, then delete it.
       await page.getByTestId('band-40m').click();
       await modeSelect.selectOption('LSB');
@@ -78,11 +90,11 @@ test.describe('Operating tools', () => {
       await page.getByRole('button', { name: 'CAT PTT', exact: true }).click();
       await page.locator('button:has(svg.lucide-x)').click();
       await modeSelect.selectOption('CW');
-      // The server refuses until the radio itself confirms CW, which can lag the mode shown here.
+      // Retried: the server refuses until it has heard back that the radio is in CW.
       await expect(async () => {
-        await page.getByTestId('macro-1').click();
-        await expect(tools).toContainText('Sending: CQ POTA DE ADMIN ADMIN K', { timeout: 1500 });
-      }).toPass({ timeout: 15_000 });
+        if (await page.getByTestId('macro-stop').isDisabled()) await page.getByTestId('macro-1').click();
+        await expect(tools).toContainText('Sending: CQ POTA DE ADMIN ADMIN K', { timeout: 1000 });
+      }).toPass();
       await page.keyboard.press('Escape');
       await expect(tools).not.toContainText('Sending:');
       await expect(page.getByTestId('macro-stop')).toBeDisabled();
