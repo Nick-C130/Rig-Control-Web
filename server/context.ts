@@ -261,6 +261,8 @@ export interface ServerContext {
   /** Consecutive polls in which the radio did not answer (see pollRig). */
   noAnswerCount?: number;
   noAnswerSince?: number;
+  /** Last non-zero passband read, so a stray 0 is not passed on. */
+  lastBandwidth?: { mode: string; value: string };
   /** The link dropped while this app had the rig keyed; send `T 0` as soon as it answers again. */
   unkeyPending?: boolean;
   txTimeoutTimer?: ReturnType<typeof setTimeout> | null;

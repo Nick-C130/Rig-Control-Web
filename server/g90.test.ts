@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { steadyBandwidth } from "./rigComm.ts";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { findRadio, pickDigirigDevice, G90_CIV_ADDRESSES } from "./autodetect.ts";
 import { buildRigctldArgs } from "./rigctld.ts";
@@ -64,5 +65,15 @@ describe("transmit time limit", () => {
     expect(ctx.txTimeoutTimer).toBe(first);
     clearTxTimeout(ctx);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("stray zero passband", () => {
+  it("keeps the last width for the same mode, and leaves a radio without widths alone", () => {
+    const ctx = {} as any;
+    expect(steadyBandwidth(ctx, "USB", "0")).toBe("0");
+    expect(steadyBandwidth(ctx, "USB", "2700")).toBe("2700");
+    expect(steadyBandwidth(ctx, "USB", "0")).toBe("2700");
+    expect(steadyBandwidth(ctx, "AM", "0")).toBe("0");
   });
 });

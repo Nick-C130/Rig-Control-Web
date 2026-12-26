@@ -909,6 +909,19 @@ export async function readG90Power(ctx: ServerContext): Promise<string | null> {
   }
 }
 
+/**
+ * Some radios (seen on a G90) now and then report a passband of 0 for a mode that has one. Passing
+ * that on flipped the filter list to N/A and cleared the audio waterfall, so the last real reading
+ * for the mode is kept. A radio that never reports a width still reads 0.
+ */
+export function steadyBandwidth(ctx: ServerContext, mode: string, read: string): string {
+  if (Number(read) > 0) {
+    ctx.lastBandwidth = { mode, value: read };
+    return read;
+  }
+  return ctx.lastBandwidth?.mode === mode ? ctx.lastBandwidth.value : read;
+}
+
 async function pollRig(ctx: ServerContext): Promise<void> {
   if (ctx.powerState === 'off') {
     // A set-power(true) request runs its own dedicated get_powerstat confirmation loop against
@@ -978,8 +991,9 @@ async function pollRig(ctx: ServerContext): Promise<void> {
 
     const frequency = await sendToRig(ctx, "f", true);
     const modeBw = await sendToRig(ctx, "m", true);
-    const [rigMode, bandwidth] = modeBw.split("\n");
+    const [rigMode, readBandwidth] = modeBw.split("\n");
     const mode = toAppMode(ctx, rigMode);
+    const bandwidth = steadyBandwidth(ctx, mode, readBandwidth);
     await noteAnswer(ctx);
     let rfpower = ctx.lastStatus.rfpower;
     let rflevel = ctx.lastStatus.rfLevel;
@@ -1139,6 +1153,7 @@ export function startPolling(ctx: ServerContext): void {
 }
 
 export function resetRigState(ctx: ServerContext): void {
+  ctx.lastBandwidth = undefined;
   ctx.vfoSupported = true;
   ctx.vfoReadable = true;
   ctx.splitSupported = true;
