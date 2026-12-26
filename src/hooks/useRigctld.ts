@@ -46,7 +46,7 @@ export function useRigctld({ socket }: UseRigctldOptions) {
     pttType: "rig" as "rig" | "dtr" | "rts" | "none" | "cm108",
     pttFile: "auto",
     pttGpio: 3,
-    pttKey: "AltLeft",
+    pttKey: "Backquote",
   });
   const rigctldSettingsRef = useRef(rigctldSettings);
   useEffect(() => {

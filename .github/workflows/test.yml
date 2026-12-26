@@ -1,15 +1,17 @@
 name: Test
 
 on:
+  pull_request:
+    branches: [main]
   push:
+    branches: [main]
     tags:
       - 'v*'
   workflow_dispatch: {}
 
-# Scoped to release tag pushes only — same trigger as build.yml's real
-# release path — so this suite (and its ~10min e2e job) doesn't run on every
-# commit pushed to main or on manual/non-release electron builds
-# (workflow_dispatch). This workflow is a signal only — it does not gate
+# Lint and unit tests run on every PR and push to main (they take well under a
+# minute once dependencies are installed). The ~10min e2e job only runs on
+# release tags or by hand. This workflow is a signal only: it does not gate
 # anything automatically. The real release gate is the manual pre-release
 # checklist in CLAUDE.md (this suite + the FT4222 hardware suite + the Linux
 # packaging smoke test), run by hand before tagging a release.
@@ -70,6 +72,7 @@ jobs:
         run: npm test
 
   e2e:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

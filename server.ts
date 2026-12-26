@@ -12,16 +12,22 @@ import { loadSettings, saveSettings, registerSettingsHandlers } from "./server/s
 import { getRigctldVersion, checkVersionSupported, emitRigctldStatus, startRigctld, stopRigctld, registerRigctldHandlers } from "./server/rigctld.ts";
 import { sendToRig, startPolling, stopPolling, registerRigCommHandlers, releasePttForSocket } from "./server/rigComm.ts";
 import { initAudioEngine, stopAudio, registerAudioHandlers } from "./server/audio.ts";
-import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwTick, registerCwHandlers } from "./server/cw.ts";
+import { autoStartAudio } from "./server/audioAutostart.ts";
+import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwText, stopCwTick, registerCwHandlers } from "./server/cw.ts";
+import { registerVoiceKeyerHandlers, stopVoiceKeyer } from "./server/voiceKeyer.ts";
 import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
+import { registerAutodetectHandlers } from "./server/autodetect.ts";
 import { registerHidrawHandlers } from "./server/hidraw.ts";
 import { registerSolarHandlers, pushSolarData } from "./server/solar.ts";
 import { startSpectrumListener, stopSpectrumListener } from "./server/spectrum.ts";
 import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
+import { createLogbook } from "./server/logbook.ts";
+import { createBandPicker } from "./server/bandpicker/recorder.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
+import { registerPskHandlers, releasePskForSocket, closePsk } from "./server/pskReporter.ts";
 import { resolvePort, probePort, saveConfiguredPort } from "./server/serverConfig.ts";
 import {
   initAuth,
@@ -132,8 +138,10 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   // Load persisted settings
   loadSettings(ctx, SETTINGS_FILE);
 
-  // Start audio engine (fire-and-forget)
-  initAudioEngine(ctx);
+  // Start the audio engine, then backend audio on the DigiRig or saved sound card (fire-and-forget)
+  initAudioEngine(ctx)
+    .then(() => autoStartAudio(ctx))
+    .catch((err) => console.error("[AUDIO] Auto-start failed:", err));
 
   // Initial rigctld version check
   getRigctldVersion(baseDir).then(v => {
@@ -166,6 +174,11 @@ export async function startServer(appPath?: string, userDataPath?: string) {
 
   // Open CW keyer serial port if needed
   await syncKeyerPort(ctx);
+
+  // Local QSO log, Wavelog sync and radio-state push
+  const logbook = createLogbook(ctx, dataDir);
+  logbook.start();
+  const bandPicker = createBandPicker(ctx, dataDir, logbook);
 
   // Initialize auth (loads/generates JWT secret, seeds default ADMIN user)
   await initAuth(ctx);
@@ -280,12 +293,17 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerRigctldHandlers(socket, ctx);
     registerAudioHandlers(socket, ctx, clientId);
     registerCwHandlers(socket, ctx);
+    registerVoiceKeyerHandlers(socket, ctx);
     registerVideoHandlers(socket, ctx);
     registerSerialHandlers(socket);
+    registerAutodetectHandlers(socket, ctx);
     registerHidrawHandlers(socket);
     registerSolarHandlers(socket, ctx);
+    registerPskHandlers(socket);
     pushSolarData(socket, ctx);
     registerAdminHandlers(socket, ctx);
+    logbook.register(socket);
+    bandPicker.register(socket);
     registerDiagnosticsHandlers(socket, ctx);
     registerSettingsHandlers(
       socket,
@@ -328,7 +346,9 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   const releaseSocketResources = (socketId: string, clientId: string, graceMic = false) => {
     // Unkey the rig if this socket was the one holding PTT (#124); fire-and-forget, errors are
     // handled and logged inside.
+    if (ctx.voiceJob?.socketId === socketId) void stopVoiceKeyer(ctx);
     void releasePttForSocket(ctx, socketId);
+    releasePskForSocket(socketId);
 
     if (ctx.activeCwClientId === socketId) {
       stopCwTick(ctx);
@@ -492,7 +512,18 @@ export async function startServer(appPath?: string, userDataPath?: string) {
       return () => vlogInfra(`[SHUTDOWN] ${label} done (${Date.now() - start}ms)`);
     };
 
-    let done = step("closeKeyerPort");
+    // Quitting while keyed would leave the radio transmitting once rigctld is gone.
+    let done = step("unkey (2s cap)");
+    stopCwText(ctx);
+    cwSetKey(ctx, false);
+    const owner = ctx.voiceJob?.owner ?? ctx.pttOwnerSocketId;
+    if (owner) {
+      const unkeyed = ctx.voiceJob ? stopVoiceKeyer(ctx) : releasePttForSocket(ctx, owner);
+      await Promise.race([unkeyed, new Promise<void>(r => setTimeout(r, 2000))]);
+    }
+    done();
+
+    done = step("closeKeyerPort");
     await closeKeyerPort(ctx);
     done();
 
@@ -523,8 +554,12 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     stopDxCluster(ctx, "server shutdown");
     done();
 
+    logbook.stop();
+    bandPicker.stop();
+
     done = step("stopUpdateChecks");
     stopUpdateChecks(ctx);
+    closePsk();
     done();
 
     // stopIqScope awaits naudiodon's async quit(); cap it like stopAudio so shutdown always proceeds.

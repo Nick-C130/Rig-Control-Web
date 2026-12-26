@@ -50,7 +50,7 @@ export const WWFF_FIXTURE = [{
 // Accepts a Page (per-test overrides, which take precedence over context routes) or a
 // BrowserContext (the suite-wide default installed by tests/fixtures/test.ts).
 export async function routeSpots(page: Page | BrowserContext, opts: { pota?: unknown; sota?: unknown; wwff?: unknown } = {}) {
-  await page.route('https://api.pota.app/spot/', (route) =>
+  await page.route('https://api.pota.app/spot/activator', (route) =>
     route.fulfill({ json: opts.pota ?? POTA_FIXTURE }));
   await page.route('https://api2.sota.org.uk/api/spots/-1/all', (route) =>
     route.fulfill({ json: opts.sota ?? SOTA_FIXTURE }));

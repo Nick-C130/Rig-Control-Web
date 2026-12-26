@@ -1,30 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { Socket } from 'socket.io-client';
 import { checkAndClearPreferences, clearUserPreferences, NAMESPACED_KEYS, nsKey, useAuth } from './useAuth';
-
-// Minimal stub matching only the on/off/emit surface useAuth actually uses,
-// so tests exercise the hook's state machine without a real Socket.io
-// connection — same pattern as useSpectrum.test.ts.
-class StubSocket {
-  private handlers = new Map<string, Set<(...args: any[]) => void>>();
-
-  on(event: string, handler: (...args: any[]) => void) {
-    if (!this.handlers.has(event)) this.handlers.set(event, new Set());
-    this.handlers.get(event)!.add(handler);
-    return this;
-  }
-
-  off(event: string, handler: (...args: any[]) => void) {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  }
-
-  emit(event: string, ...args: any[]) {
-    this.handlers.get(event)?.forEach((h) => h(...args));
-    return true;
-  }
-}
+import { FakeSocket } from '../../tests/helpers/fakeSocket';
 
 beforeEach(() => {
   localStorage.clear();
@@ -107,8 +84,8 @@ describe('checkAndClearPreferences', () => {
 
 describe('useAuth state machine', () => {
   it('starts unknown, with no user and no error', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useAuth(socket.asSocket()));
 
     expect(result.current.authState).toBe('unknown');
     expect(result.current.currentUser).toBeNull();
@@ -118,10 +95,10 @@ describe('useAuth state machine', () => {
   });
 
   it('transitions to unauthenticated on auth:required', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-    act(() => socket.emit('auth:required'));
+    act(() => socket.serverEmit('auth:required'));
 
     expect(result.current.authState).toBe('unauthenticated');
     expect(result.current.currentUser).toBeNull();
@@ -129,11 +106,11 @@ describe('useAuth state machine', () => {
 
   describe('auth:token-refreshed', () => {
     it('goes to must-change-password and sets the user when mustChangePassword is true', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
       act(() =>
-        socket.emit('auth:token-refreshed', {
+        socket.serverEmit('auth:token-refreshed', {
           token: 'tok',
           callsign: 'W1ABC',
           role: 'admin',
@@ -148,21 +125,21 @@ describe('useAuth state machine', () => {
     });
 
     it('goes to authenticated when mustChangePassword is false or absent', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
       act(() =>
-        socket.emit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
+        socket.serverEmit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
       );
 
       expect(result.current.authState).toBe('authenticated');
     });
 
     it('still transitions authState even without callsign/role, but leaves currentUser null', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('auth:token-refreshed', { token: 'tok' }));
+      act(() => socket.serverEmit('auth:token-refreshed', { token: 'tok' }));
 
       expect(result.current.authState).toBe('authenticated');
       expect(result.current.currentUser).toBeNull();
@@ -171,11 +148,11 @@ describe('useAuth state machine', () => {
 
   describe('auth:result', () => {
     it('on success, sets the user, clears error/retryAfter, and honors mustChangePassword', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
       act(() =>
-        socket.emit('auth:result', {
+        socket.serverEmit('auth:result', {
           ok: true,
           token: 'tok',
           callsign: 'W1ABC',
@@ -192,10 +169,10 @@ describe('useAuth state machine', () => {
     });
 
     it('on failure, sets loginError and retryAfter without touching authState', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('auth:result', { ok: false, error: 'Bad password', retryAfter: 5000 }));
+      act(() => socket.serverEmit('auth:result', { ok: false, error: 'Bad password', retryAfter: 5000 }));
 
       expect(result.current.loginError).toBe('Bad password');
       expect(result.current.retryAfter).toBe(5000);
@@ -203,10 +180,10 @@ describe('useAuth state machine', () => {
     });
 
     it('defaults the error message to "Login failed" when the server omits one', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('auth:result', { ok: false }));
+      act(() => socket.serverEmit('auth:result', { ok: false }));
 
       expect(result.current.loginError).toBe('Login failed');
     });
@@ -214,15 +191,15 @@ describe('useAuth state machine', () => {
 
   it('resets to unauthenticated on auth:kicked and removes the stored token', () => {
     localStorage.setItem('auth-token', 'tok');
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useAuth(socket.asSocket()));
 
     act(() =>
-      socket.emit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
+      socket.serverEmit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
     );
     expect(result.current.authState).toBe('authenticated');
 
-    act(() => socket.emit('auth:kicked', { reason: 'logged in elsewhere' }));
+    act(() => socket.serverEmit('auth:kicked', { reason: 'logged in elsewhere' }));
 
     expect(result.current.authState).toBe('unauthenticated');
     expect(result.current.currentUser).toBeNull();
@@ -232,60 +209,60 @@ describe('useAuth state machine', () => {
 
   describe('single-session notice (#130)', () => {
     it('sets a notice when kicked with session_replaced, and clears it on a successful login', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('auth:kicked', { reason: 'session_replaced' }));
+      act(() => socket.serverEmit('auth:kicked', { reason: 'session_replaced' }));
       expect(result.current.authNotice).toMatch(/another device/);
 
       act(() =>
-        socket.emit('auth:result', { ok: true, token: 't', callsign: 'W1ABC', role: 'regular' }),
+        socket.serverEmit('auth:result', { ok: true, token: 't', callsign: 'W1ABC', role: 'regular' }),
       );
       expect(result.current.authNotice).toBeNull();
     });
 
     it('sets a notice when a token resume is rejected with session_elsewhere', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('auth:required', { reason: 'session_elsewhere' }));
+      act(() => socket.serverEmit('auth:required', { reason: 'session_elsewhere' }));
 
       expect(result.current.authState).toBe('unauthenticated');
       expect(result.current.authNotice).toMatch(/another device/);
     });
 
     it('shows no notice for a plain logout or a bare auth:required', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('auth:kicked', { reason: 'logout' }));
+      act(() => socket.serverEmit('auth:kicked', { reason: 'logout' }));
       expect(result.current.authNotice).toBeNull();
-      act(() => socket.emit('auth:required'));
+      act(() => socket.serverEmit('auth:required'));
       expect(result.current.authNotice).toBeNull();
     });
   });
 
   describe('connect / reconnect', () => {
     it('does not reset state on the first connect event', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('connect'));
+      act(() => socket.serverEmit('connect'));
 
       expect(result.current.authState).toBe('unknown');
     });
 
     it('resets to unknown on a subsequent connect (reconnect), regardless of prior state', () => {
-      const socket = new StubSocket();
-      const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+      const socket = new FakeSocket();
+      const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-      act(() => socket.emit('connect')); // initial connect — ignored
+      act(() => socket.serverEmit('connect')); // initial connect — ignored
       act(() =>
-        socket.emit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
+        socket.serverEmit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
       );
       expect(result.current.authState).toBe('authenticated');
 
-      act(() => socket.emit('connect')); // reconnect
+      act(() => socket.serverEmit('connect')); // reconnect
 
       expect(result.current.authState).toBe('unknown');
       expect(result.current.currentUser).toBeNull();
@@ -293,31 +270,25 @@ describe('useAuth state machine', () => {
   });
 
   it('login() clears loginError and emits auth:login with the credentials', () => {
-    const socket = new StubSocket();
-    const emitSpy: Array<[string, any]> = [];
-    const originalEmit = socket.emit.bind(socket);
-    socket.emit = (event: string, ...args: any[]) => {
-      emitSpy.push([event, args[0]]);
-      return originalEmit(event, ...args);
-    };
-    const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useAuth(socket.asSocket()));
 
-    act(() => socket.emit('auth:result', { ok: false, error: 'oops' }));
+    act(() => socket.serverEmit('auth:result', { ok: false, error: 'oops' }));
     expect(result.current.loginError).toBe('oops');
 
     act(() => result.current.login('w1abc', 'hunter2'));
 
     expect(result.current.loginError).toBe('');
-    expect(emitSpy).toContainEqual(['auth:login', { callsign: 'w1abc', password: 'hunter2' }]);
+    expect(socket.sent()).toContainEqual(['auth:login', { callsign: 'w1abc', password: 'hunter2' }]);
   });
 
   it('logout() emits auth:logout, clears the token, and resets state', () => {
     localStorage.setItem('auth-token', 'tok');
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useAuth(socket.asSocket()));
 
     act(() =>
-      socket.emit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
+      socket.serverEmit('auth:token-refreshed', { token: 'tok', callsign: 'W1ABC', role: 'regular' }),
     );
     act(() => result.current.logout());
 
@@ -328,11 +299,11 @@ describe('useAuth state machine', () => {
   });
 
   it('onPasswordChanged() clears the forced-change flag and marks authenticated', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useAuth(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useAuth(socket.asSocket()));
 
     act(() =>
-      socket.emit('auth:token-refreshed', {
+      socket.serverEmit('auth:token-refreshed', {
         token: 'tok',
         callsign: 'W1ABC',
         role: 'regular',

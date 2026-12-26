@@ -251,11 +251,11 @@ export function useRigControl({
     socket?.emit("set-frequency", freq);
   }, [socket, setVfoA, setVfoB]);
 
-  const adjustVfoFrequency = useCallback((targetVfo: 'A' | 'B', direction: 1 | -1) => {
+  const adjustVfoFrequency = useCallback((targetVfo: 'A' | 'B', steps: number) => {
     if (!connectedStateRef.current) return;
     const currentFreq = targetVfo === 'A' ? parseInt(vfoARef.current) : parseInt(vfoBRef.current);
     const stepHz = Math.round(vfoStepRef.current * 1000000);
-    const newFreq = currentFreq + direction * stepHz;
+    const newFreq = currentFreq + steps * stepHz;
     const newFreqStr = newFreq.toString();
     if (targetVfo === 'A') {
       setVfoA(newFreqStr);
@@ -637,7 +637,7 @@ export function useRigControl({
     };
   }, [socket]);
 
-  const effectivelyConnected = connected && status?.powerState !== 'off';
+  const effectivelyConnected = connected && status?.powerState !== 'off' && status?.radioResponding !== false;
   const uiConnected = connected || rigConnecting?.auto === true || rigConnecting?.knownPoweredOff === true;
   useEffect(() => { uiConnectedRef.current = uiConnected; }, [uiConnected]);
 

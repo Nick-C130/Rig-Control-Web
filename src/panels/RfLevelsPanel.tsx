@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useContext } from "react";
 import { cn } from "../utils";
 import type { NbCapabilities, NrCapabilities, RfPowerCapabilities, RfLevelCapabilities, RigExtraCapabilities, RigStatus, CapabilityRange } from "../types";
 import { visibleLevels, formatLevelValue, formatCtcss, type LevelDef, type VisibilityOverrides } from "../utils/controlsRegistry";
+import { OperatingContext } from "../components/operating/OperatingContext";
 
 // Slider for a configurable level or RIT/XIT offset (#134). Owns its drag state and the same 1 s
 // commit debounce the built-in sliders use, so adding levels doesn't grow useRigControl.
@@ -116,6 +117,12 @@ export default function RfLevelsPanel({
   const isPhone = variant === "phone";
   const sliderH = isPhone ? "h-2" : "h-1";
   const wrapperClass = isPhone ? "space-y-1.5" : "mt-3";
+  // Watts come from the radio's maximum (General Settings); without it the slider reads in percent.
+  const operating = useContext(OperatingContext);
+  const powerScale = operating?.radioMaxWatts ?? 100;
+  const powerUnit = operating ? " W" : "%";
+  const powerMax = Math.min(rfPowerCapabilities.range.max * powerScale, operating?.powerLimitWatts ?? powerScale);
+  const power = Math.round(localRFPower * powerScale);
   // Built-in sliders are shown unless the user hid them; their own capability checks still apply.
   const showBuiltin = (key: string) => visibilityOverrides[key] !== false;
 
@@ -125,16 +132,20 @@ export default function RfLevelsPanel({
       {showBuiltin("rfpower") && <div className={isPhone ? "space-y-1.5" : ""}>
           <div className="flex justify-between items-center">
             <span className="text-xs uppercase text-muted">RF Power</span>
-            <span className="text-sm text-emerald-500 font-bold">{Math.round(localRFPower * 100)}%</span>
+            <span
+              className={cn("text-sm font-bold", power > powerMax ? "text-red-500" : "text-emerald-500")}
+              title="The radio's power setting, not a measurement"
+              data-testid="rflevels-rfpower-value"
+            >{power}{powerUnit}</span>
           </div>
           <input
             type="range"
-            min={rfPowerCapabilities.range.min * 100}
-            max={rfPowerCapabilities.range.max * 100}
-            step={rfPowerCapabilities.range.step * 100}
-            value={localRFPower * 100}
+            min={Math.round(rfPowerCapabilities.range.min * powerScale)}
+            max={powerMax}
+            step={1}
+            value={localRFPower * powerScale}
             disabled={!connected}
-            onChange={(e) => { isDraggingRF.current = true; setLocalRFPower(parseFloat(e.target.value) / 100); }}
+            onChange={(e) => { isDraggingRF.current = true; setLocalRFPower(parseFloat(e.target.value) / powerScale); }}
             data-testid="rflevels-rfpower-slider"
             className={cn(`w-full accent-emerald-500 ${sliderH} bg-app rounded-lg appearance-none cursor-pointer`, !connected && "opacity-50 cursor-not-allowed")}
           />

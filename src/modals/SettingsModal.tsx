@@ -1,3 +1,4 @@
+import G90Setup from "../components/G90Setup";
 import React, { lazy, Suspense, useMemo } from "react";
 import type { Socket } from "socket.io-client";
 import {
@@ -11,6 +12,7 @@ import { cn } from "../utils";
 import { SearchableSelect } from "../components/SearchableSelect";
 import { SerialPortInput } from "../components/SerialPortInput";
 import type { CwSettings, RigctldSettings } from "../types";
+import StationSettings, { type StationSettingsProps } from "../components/operating/StationSettings";
 
 const AdminTab = lazy(() => import("./AdminTab"));
 const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
@@ -64,6 +66,9 @@ export interface SettingsModalProps {
   pttRebindActive: boolean;
   setPttRebindActive: React.Dispatch<React.SetStateAction<boolean>>;
   pttRebindError: string | null;
+
+  // Licence class and radio power (RIGCTLD tab), stored per callsign
+  station: StationSettingsProps;
 }
 
 function SettingsModal({
@@ -72,6 +77,7 @@ function SettingsModal({
   socket,
   callsign = "",
   role = "regular",
+  station,
   activeSettingsTab,
   setActiveSettingsTab,
   rigctldSettings,
@@ -170,6 +176,8 @@ function SettingsModal({
 
     {activeSettingsTab === 'rigctld' && (
     <div className="p-6 space-y-6">
+      <StationSettings {...station} />
+
       {/* Client Side Settings */}
       <div className="space-y-4">
         <h3 className="text-[0.625rem] uppercase text-emerald-500 font-bold border-b border-emerald-500/20 pb-1">Client Side Settings (Connection to Rigctld)</h3>
@@ -231,13 +239,15 @@ function SettingsModal({
             </p>
           </div>
         )}
+        <G90Setup socket={socket} setRigctldSettings={setRigctldSettings} handlePollRateChange={handlePollRateChange} />
         <div className="space-y-1">
           <label htmlFor="rig-model-select" className="text-[0.625rem] uppercase text-muted">Rig Model (Hamlib Rig #)</label>
           <SearchableSelect
             id="rig-model-select"
             options={radioOptions}
             value={rigctldSettings.rigNumber}
-            onChange={(val) => setRigctldSettings(prev => ({ ...prev, rigNumber: val }))}
+            // The G90 only talks at 19200, so picking it sets the speed too.
+            onChange={(val) => setRigctldSettings(prev => ({ ...prev, rigNumber: val, ...(val === "3088" ? { serialPortSpeed: "19200" } : {}) }))}
             placeholder="Select a Radio..."
           />
         </div>

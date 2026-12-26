@@ -1,6 +1,7 @@
 import { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
 import { vlogAudio as vlog } from "./vlog.ts";
+import { takeVoiceFrames, stopVoiceKeyer } from "./voiceKeyer.ts";
 
 const OUTBOUND_SILENCE = Buffer.alloc(960 * 2);
 const OUTBOUND_PRE_FILL = 3;
@@ -360,6 +361,8 @@ export function handleCaptureClosed(ctx: ServerContext, stream: any): boolean {
 
 async function stopAudioLocked(ctx: ServerContext): Promise<void> {
   vlog("[AUDIO] Stopping audio streaming...");
+  // A voice-keyer clip has nowhere to go without the output stream: unkey.
+  void stopVoiceKeyer(ctx);
   if (ctx.outboundTimer) { clearInterval(ctx.outboundTimer); ctx.outboundTimer = null; }
   ctx.outboundJitterBuffer = [];
   let torndownLive = false;
@@ -431,7 +434,7 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
 
       ctx.audioInputProcess.on('data', (data: Buffer) => {
         try {
-          if (ctx.activeMicClientId && ctx.lastStatus.ptt && !CW_MODES.has(ctx.lastStatus.mode)) return;
+          if ((ctx.activeMicClientId || ctx.voiceJob) && ctx.lastStatus.ptt && !CW_MODES.has(ctx.lastStatus.mode)) return;
           pcmAccumulator.push(data, (frame) => {
             try {
               const encodedPacket = ctx.opusEncoder.encode(frame);
@@ -505,6 +508,13 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
 
       ctx.outboundTimer = setInterval(() => {
         if (!ctx.audioOutputProcess) return;
+        const clipFrames = takeVoiceFrames(ctx);
+        if (clipFrames) {
+          // A voice-keyer clip replaces the live mic while it plays.
+          ctx.outboundJitterBuffer = [];
+          for (const clipFrame of clipFrames) ctx.audioOutputProcess.write(clipFrame);
+          return;
+        }
         let frame: Buffer;
         if (ctx.lastStatus.ptt && ctx.outboundJitterBuffer.length > 0) {
           frame = ctx.outboundJitterBuffer.shift()!;

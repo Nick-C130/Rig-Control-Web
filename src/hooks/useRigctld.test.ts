@@ -25,7 +25,7 @@ function validSettings(overrides: Partial<RigctldSettings> = {}): RigctldSetting
     pttType: 'rig',
     pttFile: 'auto',
     pttGpio: 3,
-    pttKey: 'AltLeft',
+    pttKey: 'Backquote',
     ...overrides,
   };
 }

@@ -1,13 +1,21 @@
 import net from "net";
+import { abortVoiceKeyer } from "./voiceKeyer.ts";
+import type { AuthenticatedSocket } from "./authTypes.ts";
+import { toAppMode, toRigMode } from "./dataModeAlias.ts";
+import { rearAudioSwitch, restoreMicMode, setRigMode } from "./rearAudio.ts";
+import { stopCwText } from "./cw.ts";
 import fs from "fs";
 import path from "path";
 import { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
 import { vlogRig as vlog, vlogWsjtx, ts } from "./vlog.ts";
-import { startRigctld } from "./rigctld.ts";
+import { startRigctld, G90_MODEL } from "./rigctld.ts";
+import { buildPowerMeterCommand, parsePowerMeterReply } from "./g90PowerMeter.ts";
+import { cwAbortKeying } from "./cw.ts";
+import { listSerialPorts } from "./serial.ts";
 import { evaluateSwrTrip, advanceTuneWindow, openTuneWindow } from "./swrProtection.ts";
 import {
-  parseRigExtraCapabilities,
+  parseRigExtraCapabilities, parseMaxTxWatts,
   supportedLevelNames,
   parseWatchedControls,
   unionWatched,
@@ -95,16 +103,15 @@ export function executeRigCommand(ctx: ServerContext, cmd: string, useExtended =
       console.error(`[${ts()}] [RIG] Command rejected (not connected): "${cmd}"`);
       return reject("Not connected to rig");
     }
+    // Pinned: by the time this command ends, ctx.rigSocket may be a new connection.
+    const sock = ctx.rigSocket;
 
     let responseBuffer = "";
     const timeout = setTimeout(() => {
-      ctx.rigSocket?.removeListener("data", onData);
-      ctx.rigSocket?.removeListener("error", onError);
+      detach();
       console.warn(`[${ts()}] [RIG] Command timed out: "${cmd}" (extended=${useExtended}, timeoutMs=${timeoutMs}) — destroying socket to reset state`);
-      if (ctx.rigSocket) {
-        ctx.rigSocket.destroy();
-        ctx.isConnected = false;
-      }
+      sock.destroy();
+      if (ctx.rigSocket === sock) ctx.isConnected = false;
       reject(`Rig command timeout: "${cmd}"`);
     }, timeoutMs);
 
@@ -120,13 +127,10 @@ export function executeRigCommand(ctx: ServerContext, cmd: string, useExtended =
 
       if (responseBuffer.length > MAX_RESPONSE_BUFFER_BYTES) {
         clearTimeout(timeout);
-        ctx.rigSocket?.removeListener("data", onData);
-        ctx.rigSocket?.removeListener("error", onError);
+        detach();
         console.warn(`[${ts()}] [RIG] Response for "${cmd}" exceeded ${MAX_RESPONSE_BUFFER_BYTES} bytes without a terminator — destroying socket to reset state`);
-        if (ctx.rigSocket) {
-          ctx.rigSocket.destroy();
-          ctx.isConnected = false;
-        }
+        sock.destroy();
+        if (ctx.rigSocket === sock) ctx.isConnected = false;
         reject(`Rig response exceeded ${MAX_RESPONSE_BUFFER_BYTES} bytes without a terminator: "${cmd}"`);
         return;
       }
@@ -135,8 +139,7 @@ export function executeRigCommand(ctx: ServerContext, cmd: string, useExtended =
         const rprtMatch = responseBuffer.match(/RPRT (-?\d+)/);
         if (rprtMatch) {
           clearTimeout(timeout);
-          ctx.rigSocket?.removeListener("data", onData);
-          ctx.rigSocket?.removeListener("error", onError);
+          detach();
           finishWithTiming();
           vlog(`[RIG] Response for "${cmd}": ${responseBuffer.trim()}`);
           const rprtCode = parseInt(rprtMatch[1], 10);
@@ -153,8 +156,7 @@ export function executeRigCommand(ctx: ServerContext, cmd: string, useExtended =
         }
       } else {
         clearTimeout(timeout);
-        ctx.rigSocket?.removeListener("data", onData);
-        ctx.rigSocket?.removeListener("error", onError);
+        detach();
         finishWithTiming();
         vlog(`[RIG] Response for "${cmd}": ${responseBuffer.trim()}`);
         resolve(responseBuffer.trim());
@@ -163,15 +165,30 @@ export function executeRigCommand(ctx: ServerContext, cmd: string, useExtended =
 
     const onError = (err: Error) => {
       clearTimeout(timeout);
-      ctx.rigSocket?.removeListener("data", onData);
+      detach();
       console.error(`[${ts()}] [RIG] Socket error during command "${cmd}":`, err.message);
       reject(err);
     };
 
+    // Without this a command cut off by a closed link held up the queue (a PTT release included)
+    // for its whole timeout, and then took the new connection down with it.
+    const onClose = () => {
+      clearTimeout(timeout);
+      detach();
+      reject(`Rig connection closed during "${cmd}"`);
+    };
+
+    const detach = () => {
+      sock.removeListener("data", onData);
+      sock.removeListener("error", onError);
+      sock.removeListener("close", onClose);
+    };
+
     vlog(`[RIG] Sending command: "${cmd}"`);
-    ctx.rigSocket.on("data", onData);
-    ctx.rigSocket.once("error", onError);
-    ctx.rigSocket.write(finalCmd + "\n");
+    sock.on("data", onData);
+    sock.once("error", onError);
+    sock.once("close", onClose);
+    sock.write(finalCmd + "\n");
   });
 }
 
@@ -181,8 +198,10 @@ const processRigQueue = async (ctx: ServerContext) => {
   const { cmd, useExtended, resolve, reject, timeoutMs } = ctx.rigCommandQueue.shift()!;
   try {
     const resp = await executeRigCommand(ctx, cmd, useExtended, timeoutMs);
+    if (/^T [01]$/.test(cmd)) ctx.pttReleaseOwed = false;
     resolve(resp);
   } catch (err) {
+    if (cmd === "T 0") ctx.pttReleaseOwed = true;
     reject(err);
   } finally {
     ctx.isRigBusy = false;
@@ -201,6 +220,13 @@ export function sendToRig(ctx: ServerContext, cmd: string, useExtended = false, 
       }
       ctx.rigCommandQueue.splice(lastCw + 1, 0, { cmd, useExtended, resolve, reject, timeoutMs, cw: true });
     } else if (priority) {
+      // Same hazard for PTT: this release is about to overtake a `T 1` still waiting its turn, so
+      // drop that key-down. (CW edges stay: each has its own `T 0` queued behind it.)
+      if (cmd === "T 0") {
+        const dropped = ctx.rigCommandQueue.filter((q) => q.cmd === "T 1" && !q.cw);
+        if (dropped.length) ctx.rigCommandQueue = ctx.rigCommandQueue.filter((q) => !dropped.includes(q));
+        for (const q of dropped) q.reject("Key-down cancelled by a release");
+      }
       ctx.rigCommandQueue.unshift({ cmd, useExtended, resolve, reject, timeoutMs });
     } else {
       ctx.rigCommandQueue.push({ cmd, useExtended, resolve, reject, timeoutMs });
@@ -270,6 +296,8 @@ async function probeDumpCaps(ctx: ServerContext): Promise<string> {
 export function parseDumpCapsIntoContext(dump: string, ctx: ServerContext): void {
   const lines = dump.split('\n');
   ctx.rigExtraCaps = parseRigExtraCapabilities(lines);
+  ctx.rigMaxWatts = parseMaxTxWatts(lines);
+  ctx.rigHasPowerMeter = lines.some(l => l.trim().startsWith("Get level:") && l.includes("RFPOWER_METER("));
 
   const preampLine = lines.find(l => l.trim().startsWith('Preamp:'));
   ctx.rigctldSettings.preampCapabilities = preampLine
@@ -644,7 +672,9 @@ async function swrGuardTick(ctx: ServerContext): Promise<void> {
     return;
   }
   const cwDown = ctx.cwKeyIsDown;
-  if (!ctx.lastStatus.ptt && !cwDown) {
+  // A poll that started before a voice clip keyed can briefly report PTT off, so trust the clip.
+  const clipKeyed = () => ctx.voiceJob?.startedAt != null;
+  if (!ctx.lastStatus.ptt && !cwDown && !clipKeyed()) {
     // Between CW elements the key is up and SWR reads low; keep the count so a CW burst can still
     // trip. Anything else that isn't keyed starts over.
     if (!ctx.cwIsKeying) swrOverCount = 0;
@@ -666,7 +696,7 @@ async function swrGuardTick(ctx: ServerContext): Promise<void> {
   // State may have changed while the read was in flight (a tune opened, a trip already latched).
   const decision = evaluateSwrTrip({
     swr,
-    keyed: ctx.lastStatus.ptt || ctx.cwKeyIsDown,
+    keyed: ctx.lastStatus.ptt || ctx.cwKeyIsDown || clipKeyed(),
     tuning: ctx.tuneWindow !== null,
     enabled: ctx.swrProtection.enabled,
     threshold: ctx.swrProtection.threshold,
@@ -692,6 +722,8 @@ export async function tripSwrProtection(ctx: ServerContext, swr: number): Promis
   // Latch first and synchronously: from here on set-ptt / CW key-down are refused.
   ctx.swrTrip = trip;
   ctx.pttOwnerSocketId = null;
+  abortVoiceKeyer(ctx);
+  void restoreMicMode(ctx);
   console.warn(`[${ts()}] [RIG][SWR] SWR ${swr.toFixed(2)} exceeded ${trip.threshold.toFixed(1)} — TX stopped`);
   try {
     const { cwAbortKeying } = await import("./cw.ts");
@@ -767,6 +799,116 @@ async function readAgc(ctx: ServerContext, fallback: string): Promise<number> {
   return agc;
 }
 
+// After this many polls in a row without an answer the radio is reported as not responding.
+const NO_ANSWER_LIMIT = 2;
+// A radio that stays silent this long gets a fresh rigctld, which reopens a re-plugged serial port.
+const NO_ANSWER_RESTART_MS = 15000;
+/** Longest the app will hold the rig keyed (the Australian licence requires 10 min for automated TX). */
+export const TX_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** True when the configured serial port still exists (or there is none to check). */
+export async function isSerialPortPresent(port: string): Promise<boolean> {
+  if (!port || port.includes(":")) return true; // network rig or nothing configured
+  const listed = (await listSerialPorts()).map((p) => p.path);
+  if (process.platform === "win32") return listed.some((p) => p.toLowerCase() === port.toLowerCase());
+  return fs.existsSync(port);
+}
+
+/** Remember that the rig was keyed when we lost it, so it is unkeyed once it is back. */
+function markLinkLost(ctx: ServerContext): void {
+  if (ctx.lastStatus?.ptt || ctx.pttOwnerSocketId) {
+    ctx.unkeyPending = true;
+    ctx.pttOwnerSocketId = null;
+    cwAbortKeying(ctx);
+  }
+  clearTxTimeout(ctx);
+  if (ctx.lastStatus) ctx.lastStatus = { ...ctx.lastStatus, ptt: false };
+}
+
+export function clearTxTimeout(ctx: ServerContext): void {
+  if (ctx.txTimeoutTimer) clearTimeout(ctx.txTimeoutTimer);
+  ctx.txTimeoutTimer = null;
+}
+
+export function armTxTimeout(ctx: ServerContext): void {
+  if (ctx.txTimeoutTimer) return; // repeated key-ons must not extend the limit
+  ctx.txTimeoutTimer = setTimeout(async () => {
+    ctx.txTimeoutTimer = null;
+    try {
+      await sendToRig(ctx, "T 0", true, true);
+      ctx.pttOwnerSocketId = null;
+      ctx.lastStatus = { ...ctx.lastStatus, ptt: false };
+      ctx.io.emit("rig-status", ctx.lastStatus);
+      ctx.io.emit("rig-op-error", "Transmit time limit reached. PTT released.");
+    } catch (err) {
+      console.error("[RIG][PTT] Transmit time limit release failed:", err);
+      ctx.unkeyPending = true;
+    }
+  }, TX_TIMEOUT_MS);
+}
+
+async function noteNoAnswer(ctx: ServerContext): Promise<void> {
+  ctx.noAnswerCount = (ctx.noAnswerCount ?? 0) + 1;
+  if (ctx.noAnswerCount < NO_ANSWER_LIMIT) return;
+  if (ctx.lastStatus.radioResponding !== false) markLinkLost(ctx);
+  ctx.noAnswerSince ??= Date.now();
+  const present = await isSerialPortPresent(ctx.rigctldSettings.serialPort).catch(() => true);
+  ctx.lastStatus = { ...ctx.lastStatus, radioResponding: false, serialPortPresent: present };
+  ctx.io.emit("rig-status", ctx.lastStatus);
+  if (present && ctx.rigctldProcess && ctx.autoStartEnabled && !ctx.rigctldRespawnInFlight
+      && Date.now() - ctx.noAnswerSince >= NO_ANSWER_RESTART_MS) {
+    vlog("[RIG] Radio still silent — restarting rigctld to reopen the serial port");
+    ctx.noAnswerSince = Date.now();
+    ctx.rigctldRespawnInFlight = true;
+    startRigctld(ctx).finally(() => { ctx.rigctldRespawnInFlight = false; });
+  }
+}
+
+async function noteAnswer(ctx: ServerContext): Promise<void> {
+  ctx.noAnswerCount = 0;
+  ctx.noAnswerSince = undefined;
+  if (ctx.unkeyPending) {
+    await sendToRig(ctx, "T 0", true, true);
+    ctx.unkeyPending = false;
+  }
+}
+
+type TxMeters = { alc: string; powerMeter: string; swr: string };
+
+/**
+ * Reads the TX meters one by one. Rigs often lack some of them (the Xiegu G90 has SWR but neither
+ * ALC nor RFPOWER_METER), so a refused read keeps its previous value and must not skip the others.
+ */
+export async function readTxMeters(read: (cmd: string) => Promise<string>, previous: TxMeters): Promise<TxMeters> {
+  const meter = (level: string, fallback: string) =>
+    read(`l ${level}`).catch(() => {
+      vlog(`TX level ${level} poll failed, might not be supported`);
+      return fallback;
+    });
+  return {
+    alc: await meter("ALC", previous.alc),
+    powerMeter: await meter("RFPOWER_METER", previous.powerMeter),
+    swr: await meter("SWR", previous.swr),
+  };
+}
+
+/**
+ * TX power for a G90 whose driver cannot report it. One failure ends the attempts: a radio that
+ * does not answer makes rigctld time out and drop the connection, which must not repeat.
+ */
+export async function readG90Power(ctx: ServerContext): Promise<string | null> {
+  const { rigNumber, civAddress } = ctx.rigctldSettings;
+  if (rigNumber !== G90_MODEL || ctx.rigHasPowerMeter || ctx.g90PowerReadFailed) return null;
+  try {
+    const reply = await sendToRig(ctx, buildPowerMeterCommand(civAddress), true);
+    return String(parsePowerMeterReply(reply));
+  } catch (err) {
+    ctx.g90PowerReadFailed = true;
+    console.warn(`[${ts()}] [RIG] G90 power meter read failed, not retrying:`, err);
+    return null;
+  }
+}
+
 async function pollRig(ctx: ServerContext): Promise<void> {
   if (ctx.powerState === 'off') {
     // A set-power(true) request runs its own dedicated get_powerstat confirmation loop against
@@ -816,7 +958,10 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     ctx.pollCycleCount++;
 
     const ptt = await sendToRig(ctx, "t", true);
-    const smeter = await sendToRig(ctx, "l STRENGTH", true);
+    // Optional readings keep their last value when the rig refuses them, so one unsupported meter
+    // never discards the frequency and mode read in the same poll.
+    const smeter = await sendToRig(ctx, "l STRENGTH", true)
+      .catch(() => String(ctx.lastStatus.smeter ?? -54));
     const isPttActive = ptt === "1";
 
     let alc = ctx.lastStatus.alc?.toString() || "0";
@@ -824,18 +969,18 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     let swr = ctx.lastStatus.swr?.toString() || "1.0";
 
     if (isPttActive) {
-      try {
-        alc = await sendToRig(ctx, "l ALC", true);
-        powerMeter = await sendToRig(ctx, "l RFPOWER_METER", true);
-        swr = await sendToRig(ctx, "l SWR", true);
-      } catch (e) {
-        vlog("TX levels poll failed, might not be supported");
-      }
+      ({ alc, powerMeter, swr } = await readTxMeters(
+        (cmd) => sendToRig(ctx, cmd, true),
+        { alc, powerMeter, swr },
+      ));
+      powerMeter = (await readG90Power(ctx)) ?? powerMeter;
     }
 
     const frequency = await sendToRig(ctx, "f", true);
     const modeBw = await sendToRig(ctx, "m", true);
-    const [mode, bandwidth] = modeBw.split("\n");
+    const [rigMode, bandwidth] = modeBw.split("\n");
+    const mode = toAppMode(ctx, rigMode);
+    await noteAnswer(ctx);
     let rfpower = ctx.lastStatus.rfpower;
     let rflevel = ctx.lastStatus.rfLevel;
     let agc = ctx.lastStatus.agc;
@@ -861,16 +1006,16 @@ async function pollRig(ctx: ServerContext): Promise<void> {
       if (ctx.visibleMeters.includes('vdd')) {
         vdd = parseFloat(await sendToRig(ctx, "l VD_METER", true).catch(() => "13.8"));
       }
-      rfpower = parseFloat(await sendToRig(ctx, "l RFPOWER", true));
+      rfpower = parseFloat(await sendToRig(ctx, "l RFPOWER", true).catch(() => String(rfpower)));
       rflevel = parseFloat(await sendToRig(ctx, "l RF", true).catch(() => "0"));
       agc = await readAgc(ctx, "6");
       if (ctx.vfoReadable) {
-        vfo = normalizeVfoName(await sendToRig(ctx, "v", true));
+        vfo = normalizeVfoName(await sendToRig(ctx, "v", true).catch(() => vfo));
       } else if (ctx.vfoSupported) {
         vfo = ctx.trackedVfo; // the radio can't report it; this is the VFO we last selected
       }
       if (ctx.vfoReadable || ctx.splitReadable) {
-        const splitInfo = await sendToRig(ctx, "s", true);
+        const splitInfo = await sendToRig(ctx, "s", true).catch(() => `${isSplit ? "1" : "0"}\n${txVFO}`);
         const [isSplitStr, txVFOStr] = splitInfo.split("\n");
         isSplit = isSplitStr === "1";
         txVFO = txVFOStr ? normalizeVfoName(txVFOStr) : "VFOB";
@@ -943,6 +1088,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
       swr: parseFloat(swr),
       alc: parseFloat(alc),
       powerMeter: parseFloat(powerMeter),
+      maxWatts: ctx.rigMaxWatts,
       rfpower,
       rfLevel: rflevel,
       agc,
@@ -962,12 +1108,15 @@ async function pollRig(ctx: ServerContext): Promise<void> {
       levels,
       powerState: ctx.powerState,
       powerPending: ctx.lastStatus.powerPending,
+      radioResponding: true,
+      serialPortPresent: true,
       timestamp: now,
     };
 
     ctx.io.emit("rig-status", ctx.lastStatus);
   } catch (err) {
     console.error(`[${ts()}] [RIG] Poll cycle ${ctx.pollCycleCount} failed:`, err);
+    await noteNoAnswer(ctx);
   }
 }
 
@@ -1035,7 +1184,9 @@ export function resetRigState(ctx: ServerContext): void {
 const CONNECT_MAX_ATTEMPTS = 5;
 const CONNECT_RETRY_DELAY_MS = 1000;
 const AUTO_RECONNECT_RETRY_DELAY_MS = 5000;
-const AUTO_RECONNECT_TIMEOUT_MS = 30000;
+// Reconnecting never gives up; after this long it just retries less often.
+const AUTO_RECONNECT_SLOW_AFTER_MS = 30000;
+const AUTO_RECONNECT_SLOW_DELAY_MS = 10000;
 const SOCKET_CONNECT_TIMEOUT_MS = 10000;
 // A radio whose serial link never recovers while powered off has been observed (field diagnostics,
 // 2026-07) to eventually crash rigctld itself with a Windows heap-corruption exit after ~13-14
@@ -1108,7 +1259,7 @@ export function connectToRig(ctx: ServerContext, host: string, port: number, soc
 
   // Bound the TCP handshake itself — without this, a host that accepts the SYN but never
   // completes the connection (or a fully unreachable rigctld) can hang for Node's default
-  // ~2min connect timeout, which would blow well past the 30s auto-reconnect give-up budget.
+  // ~2min connect timeout, which would blow well past the auto-reconnect cadence.
   sock.setTimeout(SOCKET_CONNECT_TIMEOUT_MS);
   sock.once("timeout", () => {
     vlog(`[RIG] Connection attempt to ${host}:${port} timed out after ${SOCKET_CONNECT_TIMEOUT_MS}ms`);
@@ -1148,6 +1299,9 @@ export function connectToRig(ctx: ServerContext, host: string, port: number, soc
       startPolling(ctx);
       return;
     }
+
+    // The link dropped while keyed and the release was lost: unkey before anything else.
+    if (ctx.pttReleaseOwed) await unkeyRig(ctx);
 
     await probeVfoCapability(ctx);
     await probeCapabilities(ctx);
@@ -1201,6 +1355,7 @@ export function connectToRig(ctx: ServerContext, host: string, port: number, soc
     if (retrying) return;
     vlog("Rig connection closed");
     ctx.isConnected = false;
+    markLinkLost(ctx);
     ctx.io.emit("rig-disconnected");
     stopPolling(ctx);
     if (ctx.autoReconnect && ctx.rigConfig.host && ctx.rigConfig.host !== "mock") {
@@ -1208,13 +1363,6 @@ export function connectToRig(ctx: ServerContext, host: string, port: number, soc
         ctx.autoReconnectStartedAt = Date.now();
       }
       const elapsed = Date.now() - ctx.autoReconnectStartedAt;
-      if (elapsed >= AUTO_RECONNECT_TIMEOUT_MS) {
-        vlog(`[RIG] Auto-reconnect gave up after ${elapsed}ms without success`);
-        ctx.autoReconnect = false;
-        ctx.autoReconnectStartedAt = null;
-        ctx.io.emit("rig-error", "Automatic reconnect failed after 30s — reconnect manually when the radio is ready.");
-        return;
-      }
       ctx.io.emit("rig-connecting", { attempt: 0, maxAttempts: CONNECT_MAX_ATTEMPTS, auto: true, knownPoweredOff: ctx.knownPoweredOff, ...getKnownPoweredOffSnapshot(ctx) });
       // A dead rigctld process (crashed, not just a dropped socket) makes every reconnect attempt
       // ECONNREFUSED forever — the retry loop above only ever re-pokes the TCP port. Respawn it
@@ -1225,15 +1373,38 @@ export function connectToRig(ctx: ServerContext, host: string, port: number, soc
         ctx.rigctldRespawnInFlight = true;
         startRigctld(ctx).finally(() => { ctx.rigctldRespawnInFlight = false; });
       }
-      vlog("[RIG] Scheduling auto-reconnect in 5s...");
+      const delay = elapsed < AUTO_RECONNECT_SLOW_AFTER_MS ? AUTO_RECONNECT_RETRY_DELAY_MS : AUTO_RECONNECT_SLOW_DELAY_MS;
+      vlog(`[RIG] Scheduling auto-reconnect in ${delay / 1000}s...`);
       ctx.pollingTimeout = setTimeout(() => {
         if (!ctx.isConnected && ctx.autoReconnect) {
           vlog("[RIG] Attempting auto-reconnect...");
           connectToRig(ctx, ctx.rigConfig.host, ctx.rigConfig.port, undefined, 1, true);
         }
-      }, AUTO_RECONNECT_RETRY_DELAY_MS);
+      }, delay);
     }
   });
+}
+
+/** Sends `T 0` until the radio reads back unkeyed, and tells every client if it never does. */
+export async function unkeyRig(ctx: ServerContext): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!ctx.isConnected) { ctx.pttReleaseOwed = true; return; }
+    // Someone keyed on purpose since the last attempt: theirs to release.
+    if (attempt > 0 && ctx.pttOwnerSocketId) return;
+    try {
+      await sendToRig(ctx, "T 0", true, true);
+      const confirmedPtt = (await sendToRig(ctx, "t", true, true)) === "1";
+      ctx.lastStatus = { ...ctx.lastStatus, ptt: confirmedPtt };
+      ctx.io.emit("rig-status", ctx.lastStatus);
+      if (!confirmedPtt) return;
+      vlog("[RIG][PTT] WARNING: rig still reports PTT active after release, retrying");
+    } catch (err) {
+      vlog(`[RIG][PTT] Release attempt ${attempt + 1} FAILED: ${err}`);
+    }
+  }
+  if (ctx.pttOwnerSocketId) return;
+  console.error(`[${ts()}] [RIG][PTT] Radio did not confirm it stopped transmitting`);
+  ctx.io.emit("rig-op-error", "The radio did not confirm it stopped transmitting. Check it and unkey it by hand.");
 }
 
 /**
@@ -1245,17 +1416,9 @@ export function connectToRig(ctx: ServerContext, host: string, port: number, soc
 export async function releasePttForSocket(ctx: ServerContext, socketId: string): Promise<void> {
   if (ctx.pttOwnerSocketId !== socketId) return;
   ctx.pttOwnerSocketId = null;
-  if (!ctx.isConnected) return;
-  vlog(`[RIG][PTT] Owner socket ${socketId} disconnected while keyed — releasing PTT`);
-  try {
-    await sendToRig(ctx, "T 0", true, true);
-    const confirmedPtt = (await sendToRig(ctx, "t", true, true)) === "1";
-    if (confirmedPtt) vlog("[RIG][PTT] WARNING: rig still reports PTT active after disconnect release");
-    ctx.lastStatus = { ...ctx.lastStatus, ptt: confirmedPtt };
-    ctx.io.emit("rig-status", ctx.lastStatus);
-  } catch (err) {
-    vlog(`[RIG][PTT] Disconnect release FAILED: ${err}`);
-  }
+  vlog(`[RIG][PTT] Releasing PTT held by ${socketId}`);
+  await unkeyRig(ctx);
+  if (ctx.isConnected) await restoreMicMode(ctx);
 }
 
 /**
@@ -1327,7 +1490,18 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     if (alreadyUp) socket.emit("rig-status", ctx.lastStatus);
   });
 
-  socket.on("disconnect-rig", () => {
+  socket.on("disconnect-rig", async () => {
+    // Closing the link while keyed would leave the radio transmitting with nothing to stop it.
+    if (ctx.isConnected && (ctx.pttOwnerSocketId || ctx.lastStatus.ptt || ctx.cwKeyIsDown)) {
+      ctx.autoReconnect = false;
+      abortVoiceKeyer(ctx);
+      stopCwText(ctx);
+      ctx.pttOwnerSocketId = null;
+      await Promise.race([unkeyRig(ctx), new Promise<void>((r) => setTimeout(r, 2000))]);
+    }
+    clearTxTimeout(ctx);
+    ctx.noAnswerCount = 0;
+    ctx.noAnswerSince = undefined;
     ctx.autoReconnect = false;
     ctx.autoReconnectStartedAt = null;
     resetRigState(ctx);
@@ -1420,10 +1594,11 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     try {
       await sendToRig(ctx, `F ${freqHz}`, true, true);
       if (modeChanged) {
-        await sendToRig(ctx, `M ${mode} -1`, true, true);
+        const target = toRigMode(ctx, mode);
+        await sendToRig(ctx, `M ${target.mode} ${target.bandwidth}`, true, true);
         const modeBw = await sendToRig(ctx, "m", true, true);
         const [confirmedMode, confirmedBw] = modeBw.split("\n");
-        ctx.lastStatus = { ...ctx.lastStatus, mode: confirmedMode, bandwidth: confirmedBw };
+        ctx.lastStatus = { ...ctx.lastStatus, mode: toAppMode(ctx, confirmedMode), bandwidth: confirmedBw };
         await new Promise(resolve => setTimeout(resolve, 200));
         await sendToRig(ctx, `F ${freqHz}`, true, true);
       }
@@ -1453,10 +1628,11 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
 
   socket.on("set-mode", async ({ mode, bandwidth }) => {
     try {
-      await sendToRig(ctx, `M ${mode} ${bandwidth}`, true, true);
+      const target = toRigMode(ctx, mode, bandwidth);
+      await sendToRig(ctx, `M ${target.mode} ${target.bandwidth}`, true, true);
       const modeBw = await sendToRig(ctx, "m", true, true);
       const [confirmedMode, confirmedBw] = modeBw.split("\n");
-      ctx.lastStatus = { ...ctx.lastStatus, mode: confirmedMode, bandwidth: confirmedBw };
+      ctx.lastStatus = { ...ctx.lastStatus, mode: toAppMode(ctx, confirmedMode), bandwidth: confirmedBw };
       ctx.io.emit("rig-status", ctx.lastStatus);
     } catch (err) {
       socket.emit("rig-op-error", "Failed to set mode/bandwidth");
@@ -1473,11 +1649,24 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     }
   });
 
-  socket.on("set-ptt", async (ptt) => {
+  const setPtt = async (ptt: unknown) => {
+    // A press that waited its turn must not key for a client that has since gone (or been
+    // displaced): its release already ran, so nothing would ever unkey the radio.
+    const gone = () => !ctx.authenticatedSockets.has(socket.id);
+    if (ptt && gone()) return;
     // SWR protection tripped (#128): refuse to key until cleared. Releasing is always allowed.
     if (ptt && ctx.swrTrip) {
       socket.emit("rig-op-error", "TX blocked: SWR protection tripped. Clear the alert to transmit.");
       socket.emit("rig-status", ctx.lastStatus);
+      return;
+    }
+    // A manual PTT press or release takes over from the voice keyer and any CW macro.
+    const clipOwner = ctx.voiceJob?.owner;
+    abortVoiceKeyer(ctx);
+    stopCwText(ctx);
+    if (ctx.voiceRestore) await ctx.voiceRestore;
+    if (ptt && (ctx.swrTrip || gone())) {
+      if (clipOwner) await releasePttForSocket(ctx, clipOwner);
       return;
     }
     const pttVal = ptt ? "1" : "0";
@@ -1486,6 +1675,20 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     // Claim ownership before the rig round trip so a disconnect mid-command still unkeys (#124).
     if (ptt) ctx.pttOwnerSocketId = socket.id;
     try {
+      // Browser mic: a G90 in USB/LSB would take audio from its mic jack, not the DigiRig.
+      const computerMic = ctx.audioStatus === "playing" && ctx.activeMicClientId === (socket as unknown as AuthenticatedSocket).clientId;
+      const change = ptt && computerMic && !ctx.lastStatus.ptt ? rearAudioSwitch(ctx) : null;
+      if (change) {
+        ctx.micModeSwitch = change;
+        const mode = await setRigMode(ctx, change.to);
+        // The socket may have gone, or SWR tripped, while the mode was changing.
+        if (mode !== change.to || ctx.pttOwnerSocketId !== socket.id || ctx.swrTrip) {
+          ctx.pttOwnerSocketId = null;
+          await restoreMicMode(ctx);
+          if (mode !== change.to) socket.emit("rig-op-error", "Could not switch the radio to data mode (U-D/L-D) for the computer mic.");
+          return;
+        }
+      }
       await sendToRig(ctx, `T ${pttVal}`, true, true);
       vlogWsjtx(`[wsjtx:ptt] T ${pttVal} accepted by rigctld (${Date.now() - t0}ms)`);
       const confirmedPtt = (await sendToRig(ctx, "t", true, true)) === "1";
@@ -1493,12 +1696,19 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       // Any client unkeying the rig ends the keyed session; only drop ownership once the
       // readback confirms it, so a failed release stays attributable to its owner.
       if (!confirmedPtt) ctx.pttOwnerSocketId = null;
+      if (confirmedPtt && ptt) armTxTimeout(ctx);
+      else if (!confirmedPtt) clearTxTimeout(ctx);
       ctx.lastStatus = { ...ctx.lastStatus, ptt: confirmedPtt };
       ctx.io.emit("rig-status", ctx.lastStatus);
+      if (!confirmedPtt) await restoreMicMode(ctx);
     } catch (err) {
       vlogWsjtx(`[wsjtx:ptt] FAILED: ${err} (${Date.now() - t0}ms)`);
       socket.emit("rig-error", "Failed to set PTT");
     }
+  };
+
+  socket.on("set-ptt", (ptt) => {
+    return ctx.pttChain = ctx.pttChain.then(() => setPtt(ptt)).catch((err) => console.error("[RIG] set-ptt failed:", err));
   });
 
   socket.on("set-power", async ({ state }: { state: boolean }) => {
@@ -1656,7 +1866,8 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
         if (selected === "VFOA" || selected === "VFOB") ctx.trackedVfo = selected;
         const frequency = await sendToRig(ctx, "f", true, true);
         const modeBw = await sendToRig(ctx, "m", true, true);
-        const [mode, bandwidth] = modeBw.split("\n");
+        const [rigMode, bandwidth] = modeBw.split("\n");
+        const mode = toAppMode(ctx, rigMode);
         ctx.lastStatus = { ...ctx.lastStatus, vfo: ctx.trackedVfo, frequency, mode, bandwidth };
       }
       ctx.io.emit("rig-status", ctx.lastStatus);
@@ -1697,7 +1908,8 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       await sendToRig(ctx, `G ${op}`, true, true);
       const frequency = await sendToRig(ctx, "f", true, true);
       const modeBw = await sendToRig(ctx, "m", true, true);
-      const [mode, bandwidth] = modeBw.split("\n");
+      const [rigMode, bandwidth] = modeBw.split("\n");
+        const mode = toAppMode(ctx, rigMode);
       if (ctx.vfoReadable) {
         const vfo = normalizeVfoName(await sendToRig(ctx, "v", true, true));
         ctx.lastStatus = { ...ctx.lastStatus, frequency, mode, bandwidth, vfo };

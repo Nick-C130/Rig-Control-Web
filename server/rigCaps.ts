@@ -227,6 +227,21 @@ export interface RigIdentity {
   agcTimeSettable: boolean;
 }
 
+/**
+ * The rig's highest transmit power in watts, from the "High power:" entries of dump_caps.
+ * RFPOWER_METER is a fraction of this. Falls back to 100 W when the dump does not say.
+ */
+export function parseMaxTxWatts(lines: string[]): number {
+  let max = 0;
+  for (const line of lines) {
+    const m = line.match(/High power:\s*([\d.]+)\s*(mW|W|kW)\b/);
+    if (!m) continue;
+    const scale = m[2] === "kW" ? 1000 : m[2] === "mW" ? 0.001 : 1;
+    max = Math.max(max, Number(m[1]) * scale);
+  }
+  return max > 0 ? max : 100;
+}
+
 export function parseRigIdentity(lines: string[]): RigIdentity {
   const value = (prefix: string): string => {
     const line = findLine(lines, prefix);

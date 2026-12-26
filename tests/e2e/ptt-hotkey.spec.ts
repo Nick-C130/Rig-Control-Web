@@ -33,7 +33,7 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
   // Runs before the rebind test so it exercises the untouched default
   // (rigctldSettings.pttKey persists server-side across specs in this
   // shared-server suite — see CLAUDE.md's e2e isolation notes).
-  test('default AltLeft hotkey is momentary: engages PTT on hold, disengages on release', async ({ page }) => {
+  test('default backtick hotkey is momentary: engages PTT on hold, disengages on release', async ({ page }) => {
     await page.goto('/');
     await connectToDummy(page, dummy);
 
@@ -43,9 +43,9 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     // Move focus off any typing-target element (frequency input etc.).
     await page.getByRole('heading', { name: 'RigControl Web' }).click();
 
-    await page.keyboard.down('AltLeft');
+    await page.keyboard.down('Backquote');
     await expect(ptt).toHaveClass(/border-red-500/, { timeout: 10_000 });
-    await page.keyboard.up('AltLeft');
+    await page.keyboard.up('Backquote');
     await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
 
     await disconnectFromDummy(page);
@@ -57,7 +57,7 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
 
     await openSettings(page);
     // Default RIGCTLD tab is already active.
-    const rebindBtn = page.getByRole('button', { name: 'AltLeft', exact: true });
+    const rebindBtn = page.getByRole('button', { name: 'Backquote', exact: true });
     await expect(rebindBtn).toBeVisible();
     await rebindBtn.click();
     await expect(page.getByRole('button', { name: 'Press a key…', exact: true })).toBeVisible();
@@ -65,7 +65,7 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     // CW tab's default ditKey (constants.ts CW_SETTINGS_DEFAULTS).
     await page.keyboard.press('ControlLeft');
     await expect(page.getByText('Already bound to CW Dit', { exact: true })).toBeVisible();
-    // Rejected — still capturing, still shows the unchanged AltLeft binding underneath.
+    // Rejected — still capturing, still shows the unchanged Backquote binding underneath.
     await expect(page.getByRole('button', { name: 'Press a key…', exact: true })).toBeVisible();
 
     // A free key succeeds.
@@ -81,11 +81,11 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     await page.keyboard.up('KeyG');
     await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
 
-    // Restore the default so later spec runs see the documented AltLeft default.
+    // Restore the default so later spec runs see the documented Backquote default.
     await openSettings(page);
     await page.getByRole('button', { name: 'KeyG', exact: true }).click();
-    await page.keyboard.press('AltLeft');
-    await expect(page.getByRole('button', { name: 'AltLeft', exact: true })).toBeVisible();
+    await page.keyboard.press('Backquote');
+    await expect(page.getByRole('button', { name: 'Backquote', exact: true })).toBeVisible();
     await page.locator('button:has(svg.lucide-x)').click();
 
     await disconnectFromDummy(page);

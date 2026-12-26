@@ -154,6 +154,7 @@ export default defineConfig({
       RCW_SOLAR_KC2G_URL: SOLAR_FIXTURE_KC2G_URL,
       // The update check (#139) is server-side, so page.route can't mock it; point it at the fixture
       // and drop the manual-check throttle so a spec can re-check on demand.
+      RCW_PSK_URL: 'mqtt://127.0.0.1:1',
       RCW_UPDATE_CHECK_URL: UPDATE_FIXTURE_URL,
       RCW_UPDATE_CHECK_MIN_GAP_MS: '0',
     },

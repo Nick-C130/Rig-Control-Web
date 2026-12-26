@@ -4,6 +4,7 @@ import { spawn } from "child_process";
 import { Socket } from "socket.io";
 import type { ServerContext, CwPaddleEvent } from "./context.ts";
 import { vlogCw as vlog } from "./vlog.ts";
+import { morseTimeline, sanitizeCwText } from "./cwText.ts";
 
 const CW_BUFFER_DEPTH_MS = 60;
 const CW_BUFFER_MAX_MS = 240;
@@ -330,9 +331,76 @@ export async function syncKeyerPort(ctx: ServerContext, forceReopen = false): Pr
   }
 }
 
+const CW_RIG_MODES = new Set(["CW", "CWR", "CW-R"]);
+
+/** Why CW text can't be sent right now, or null when it can. */
+export function cwTextRefusal(ctx: ServerContext): string | null {
+  if (ctx.swrTrip) return "TX blocked: SWR protection tripped. Clear the alert to transmit.";
+  if (!ctx.isConnected || ctx.lastStatus.powerState === "off") return "Radio is not connected.";
+  if (!ctx.cwSettings.enabled) return "Turn on the CW keyer first (Settings, CW tab).";
+  if (ctx.cwSettings.keyingMethod !== "rigctld-ptt" && (!ctx.cwKeyerProcess || ctx.cwKeyerProcess.killed)) {
+    return "The keyer serial port is not open. Check Settings, CW tab.";
+  }
+  if (!CW_RIG_MODES.has(ctx.lastStatus.mode)) return "Switch the radio to CW mode first.";
+  if (ctx.cwTextJob || ctx.activeCwClientId || ctx.cwKeyIsDown) return "CW is already being sent.";
+  return null;
+}
+
+function endCwText(ctx: ServerContext, job: { socketId: string }): void {
+  if (ctx.cwTextJob !== job) return;
+  ctx.cwTextJob = null;
+  // Only release a key this job still owns: a disconnect, SWR trip or watchdog has already let go.
+  if (ctx.activeCwClientId === job.socketId) {
+    cwSetKey(ctx, false);
+    ctx.activeCwClientId = null;
+  }
+  ctx.io.emit("cw-text-state", { sending: false, text: "" });
+}
+
+export function stopCwText(ctx: ServerContext): void {
+  if (ctx.cwTextJob) endCwText(ctx, ctx.cwTextJob);
+}
+
+export function sendCwText(ctx: ServerContext, socketId: string, raw: unknown): string | null {
+  const text = sanitizeCwText(raw);
+  if (!text) return "Nothing to send.";
+  const refusal = cwTextRefusal(ctx);
+  if (refusal) return refusal;
+
+  const job = { socketId };
+  ctx.cwTextJob = job;
+  ctx.activeCwClientId = socketId;
+  ctx.cwKeyLockedOut = false;
+  const timeline = morseTimeline(text, ctx.cwSettings.wpm);
+  const start = Date.now();
+  let next = 0;
+  ctx.io.emit("cw-text-state", { sending: true, text });
+  vlog(`[CW] Sending text (${text.length} chars)`);
+
+  const tick = () => {
+    if (ctx.cwTextJob !== job) return;
+    if (ctx.activeCwClientId !== socketId || !CW_RIG_MODES.has(ctx.lastStatus.mode) || !ctx.isConnected) {
+      endCwText(ctx, job);
+      return;
+    }
+    const elapsed = Date.now() - start;
+    while (next < timeline.length && timeline[next].atMs <= elapsed) {
+      cwSetKey(ctx, timeline[next].down);
+      next++;
+    }
+    if (next >= timeline.length) endCwText(ctx, job);
+    else setTimeout(tick, 4);
+  };
+  tick();
+  return null;
+}
+
 export function registerCwHandlers(socket: Socket, ctx: ServerContext): void {
   socket.on("cw-paddle", ({ dit, dah, straight, t }: { dit: boolean; dah: boolean; straight: boolean; t: number }) => {
     const anyActive = dit || dah || straight;
+
+    // Touching the paddle stops a CW macro, as on a radio's memory keyer.
+    if (anyActive && ctx.cwTextJob?.socketId === socket.id) stopCwText(ctx);
 
     if (anyActive) {
       if (ctx.swrTrip) return;
@@ -371,7 +439,19 @@ export function registerCwHandlers(socket: Socket, ctx: ServerContext): void {
     while (ctx.cwPaddleBuffer.length > 0 && ctx.cwPaddleBuffer[0].t < ceilingT) ctx.cwPaddleBuffer.shift();
   });
 
+  socket.on("cw-send-text", ({ text }: { text?: unknown } = {}) => {
+    const refusal = sendCwText(ctx, socket.id, text);
+    if (refusal) socket.emit("rig-op-error", refusal);
+  });
+
+  socket.on("cw-stop-text", () => stopCwText(ctx));
+
   socket.on("update-cw-settings", async (partial: Partial<typeof ctx.cwSettings>) => {
+    // The key must come up by the method that put it down, before the method changes.
+    if (partial.enabled === false || (partial.keyingMethod && partial.keyingMethod !== ctx.cwSettings.keyingMethod)) {
+      stopCwText(ctx);
+      cwSetKey(ctx, false);
+    }
     const oldPolarity = ctx.cwSettings.serialKeyPolarity;
     ctx.cwSettings = { ...ctx.cwSettings, ...partial };
     const polarityChanged = partial.serialKeyPolarity !== undefined && partial.serialKeyPolarity !== oldPolarity;

@@ -1,30 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { Socket } from 'socket.io-client';
 import { useSpectrum } from './useSpectrum';
 import type { SpectrumData } from '../types';
-
-// Minimal stub matching only the on/off/emit surface useSpectrum actually uses,
-// so tests exercise the hook's reducer logic without a real Socket.io connection.
-class StubSocket {
-  private handlers = new Map<string, Set<(...args: any[]) => void>>();
-
-  on(event: string, handler: (...args: any[]) => void) {
-    if (!this.handlers.has(event)) this.handlers.set(event, new Set());
-    this.handlers.get(event)!.add(handler);
-    return this;
-  }
-
-  off(event: string, handler: (...args: any[]) => void) {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  }
-
-  emit(event: string, ...args: any[]) {
-    this.handlers.get(event)?.forEach((h) => h(...args));
-    return true;
-  }
-}
+import { FakeSocket } from '../../tests/helpers/fakeSocket';
 
 function makeSpectrumData(overrides: Partial<SpectrumData> = {}): SpectrumData {
   return {
@@ -46,8 +24,8 @@ function makeSpectrumData(overrides: Partial<SpectrumData> = {}): SpectrumData {
 
 describe('useSpectrum', () => {
   it('starts with no spectrum data and defaults disabled/hamlib settings', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useSpectrum(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useSpectrum(socket.asSocket()));
 
     expect(result.current.latestSpectrumRef.current).toBeNull();
     expect(result.current.waterfallHistoryRef.current).toEqual([]);
@@ -56,16 +34,16 @@ describe('useSpectrum', () => {
   });
 
   it('stores the latest spectrum-data frame and prepends it to waterfall history', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useSpectrum(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useSpectrum(socket.asSocket()));
 
     const frame1 = makeSpectrumData({ amplitudes: [1, 2, 3] });
-    act(() => socket.emit('spectrum-data', frame1));
+    act(() => socket.serverEmit('spectrum-data', frame1));
     expect(result.current.latestSpectrumRef.current).toEqual(frame1);
     expect(result.current.waterfallHistoryRef.current).toEqual([[1, 2, 3]]);
 
     const frame2 = makeSpectrumData({ amplitudes: [4, 5, 6] });
-    act(() => socket.emit('spectrum-data', frame2));
+    act(() => socket.serverEmit('spectrum-data', frame2));
     expect(result.current.latestSpectrumRef.current).toEqual(frame2);
     // Newest frame is prepended.
     expect(result.current.waterfallHistoryRef.current).toEqual([
@@ -75,12 +53,12 @@ describe('useSpectrum', () => {
   });
 
   it('caps waterfall history at 300 lines', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useSpectrum(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useSpectrum(socket.asSocket()));
 
     act(() => {
       for (let i = 0; i < 305; i++) {
-        socket.emit('spectrum-data', makeSpectrumData({ amplitudes: [i] }));
+        socket.serverEmit('spectrum-data', makeSpectrumData({ amplitudes: [i] }));
       }
     });
 
@@ -90,20 +68,20 @@ describe('useSpectrum', () => {
   });
 
   it('updates spectrumSupported from spectrum-supported events', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useSpectrum(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useSpectrum(socket.asSocket()));
 
     expect(result.current.spectrumSupported).toBe(false);
-    act(() => socket.emit('spectrum-supported', true));
+    act(() => socket.serverEmit('spectrum-supported', true));
     expect(result.current.spectrumSupported).toBe(true);
   });
 
   it('merges spectrumSettings from settings-data events', () => {
-    const socket = new StubSocket();
-    const { result } = renderHook(() => useSpectrum(socket as unknown as Socket));
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useSpectrum(socket.asSocket()));
 
     act(() =>
-      socket.emit('settings-data', {
+      socket.serverEmit('settings-data', {
         spectrumSettings: { enabled: true, source: 'ft4222' },
       }),
     );
