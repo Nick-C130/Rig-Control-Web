@@ -22,6 +22,7 @@ function setup(mode: string, micClient: string | null) {
     cwTextJob: null,
     swrTrip: null,
     pttOwnerSocketId: null,
+    authenticatedSockets: new Map([["s1", {}]]),
     pttChain: Promise.resolve(),
     rigctldSettings: { rigNumber: "3088" },
     lastStatus: { mode, ptt: false },

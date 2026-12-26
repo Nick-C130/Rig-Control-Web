@@ -358,10 +358,12 @@ export interface ServerContext {
   // PTT ownership: socket that last asserted PTT on. Lets the server unkey the rig if that
   // socket drops while keyed (e.g. an iOS PWA suspended mid-press) — issue #124.
   pttOwnerSocketId: string | null;
+  /** A `T 0` never reached the radio (link down): send one as soon as it is back. */
+  pttReleaseOwed: boolean;
   /** CW macro being sent (server/cw.ts), so it can be stopped. */
   cwTextJob: { socketId: string } | null;
   /** Voice-keyer clip being transmitted (server/voiceKeyer.ts). */
-  voiceJob: { socketId: string; slot: number; frames: Buffer[]; next: number; startedAt: number | null; restore: { from: string; to: string } | null } | null;
+  voiceJob: { socketId: string; owner: string; deadline: NodeJS.Timeout | null; slot: number; frames: Buffer[]; next: number; startedAt: number | null; restore: { from: string; to: string } | null } | null;
   /** Pending return to the pre-clip mode; wait for it before keying. */
   voiceRestore: Promise<void> | null;
   /** Mode change made so the browser mic reaches the radio, undone on release. */
@@ -370,7 +372,7 @@ export interface ServerContext {
   dataModeAlias: { voice: boolean; voiceWidth: string; dataWidth: string } | null;
   /** Mode the radio last reported, which lastStatus.mode may rename. */
   rigMode: string;
-  /** Serialises set-ptt, so a release can't overtake a press that is still switching mode. */
+  /** Serialises keying (set-ptt, voice clips), so a release can't overtake a press still switching mode. */
   pttChain: Promise<void>;
 
   // CW keyer state
@@ -637,6 +639,7 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     audioStatus: "stopped",
     activeMicClientId: null,
     pttOwnerSocketId: null,
+    pttReleaseOwed: false,
     cwTextJob: null,
     voiceJob: null,
     voiceRestore: null,
