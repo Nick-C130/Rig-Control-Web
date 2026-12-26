@@ -455,7 +455,6 @@ describe('socket handlers for #140', () => {
     await handlers.get('vfo-op')!('TUNE');
     expect(emitted).toContainEqual(['rig-op-error', 'Failed to execute VFO operation: TUNE']);
     expect(emitted.some(([ev]) => ev === 'rig-error')).toBe(false);
-    expect(ctx.tuneWindow).toBeNull();
   });
 
   it('reports refused VFO and split changes as operation errors', async () => {

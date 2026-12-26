@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, type MutableRefObject } from 
 import { Socket } from "socket.io-client";
 import type { GGMorseDecoder } from "../ggmorseDecoder";
 import type { Ft8Decoder } from "../ft8Decoder";
+import { micLevel } from "../components/MicLevelMeter";
 import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevices } from "../utils";
 
 let audioVerbose = false;
@@ -63,6 +64,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const opusDecoderRef = useRef<any>(null);
   const opusEncoderRef = useRef<any>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
+  /** Level of the last captured mic frame (0..1), or null while not capturing. */
+  const micLevelRef = useRef<number | null>(null);
   const wsjtxStreamDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const wsjtxAudioRef = useRef<HTMLAudioElement | null>(null);
   const socketRef = useRef(socket);
@@ -312,6 +315,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       captureNodeRef.current.disconnect();
       captureNodeRef.current = null;
     }
+    micLevelRef.current = null;
   }, []);
 
   // Closes every client-side audio node and the AudioContext. Used on logout
@@ -737,6 +741,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       let captureFrameCount = 0;
       captureNode.port.onmessage = (e) => {
         captureFrameCount++;
+        // Before the mute check, so the level can be set up without transmitting.
+        micLevelRef.current = micLevel(e.data.pcm);
         if (captureFrameCount % 50 === 0) {
           vlog(`[AUDIO-CAPTURE] Captured 50 frames. outboundMuted: ${outboundMutedRef.current}, audioStatus: ${audioStatusRef.current}, encoderState: ${opusEncoderRef.current?.state}`);
         }
@@ -800,6 +806,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     handleStartAudio,
     startMicCapture,
     stopMicCapture,
+    micLevelRef,
     updateWsjtxOutput,
   };
 }

@@ -21,7 +21,6 @@ function makeCtx(overrides: Partial<ServerContext> = {}): ServerContext {
     isConnected: true,
     audioStatus: "playing",
     audioOutputProcess: {},
-    swrTrip: null,
     voiceJob: null,
     voiceRestore: null,
     rigctldSettings: { rigNumber: "1" },
@@ -58,9 +57,8 @@ describe("voice keyer", () => {
     await vi.waitFor(() => expect(releasePtt).toHaveBeenCalled());
   });
 
-  it("refuses when tripped, in CW, without backend audio or already transmitting", async () => {
+  it("refuses in CW, without backend audio or already transmitting", async () => {
     for (const overrides of [
-      { swrTrip: {} },
       { lastStatus: { mode: "CW", ptt: false } },
       { audioStatus: "stopped" },
       { lastStatus: { mode: "USB", ptt: true } },

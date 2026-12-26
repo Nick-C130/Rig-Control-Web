@@ -19,6 +19,7 @@ const VideoSettingsModal = lazy(() => import("./modals/VideoSettingsModal"));
 const AudioSettingsModal = lazy(() => import("./modals/AudioSettingsModal"));
 import LoginScreen from "./components/LoginScreen";
 import ChangePasswordModal from "./components/ChangePasswordModal";
+import MicLevelMeter from "./components/MicLevelMeter";
 import HeaderMenu from "./components/HeaderMenu";
 import StatusBar, { type RadioState } from "./components/StatusBar";
 import { OperatingContext } from "./components/operating/OperatingContext";
@@ -351,6 +352,7 @@ export default function App() {
     inboundVolume, setInboundVolume,
     outboundMuted, setOutboundMuted,
     localAudioReady,
+    micLevelRef,
     audioWasRestarted, setAudioWasRestarted,
     isBackendEngineCollapsed, toggleBackendEngineCollapsed,
     audioContextRef,
@@ -394,9 +396,6 @@ export default function App() {
     localNRLevel, setLocalNRLevel,
     localNBLevel, setLocalNBLevel,
     isTuning,
-    swrProtection,
-    swrTrip,
-    clearSwrTrip,
     headerText,
     tuneJustFinished,
     isDraggingRF,
@@ -835,11 +834,6 @@ export default function App() {
     );
   }
 
-  // SWR protection trip (#128): top priority, and carries a Clear action since TX stays blocked
-  // until it's cleared. Lives in the header (not a floating toast) like the other status notices.
-  const swrTripMhz = swrTrip && swrTrip.frequency && !Number.isNaN(Number(swrTrip.frequency))
-    ? ` at ${(Number(swrTrip.frequency) / 1e6).toFixed(3)} MHz`
-    : '';
   const headerNotice: {
     tone: NoticeTone;
     text: string;
@@ -847,15 +841,7 @@ export default function App() {
     testId?: string;
     action?: NoticeActionSpec;
     onDismiss?: { label: string; onClick: () => void; testId: string };
-  } | null = swrTrip
-    ? {
-        tone: 'red',
-        text: `SWR ${swrTrip.swr.toFixed(2)}:1 exceeded ${swrTrip.threshold.toFixed(1)}:1${swrTripMhz}${swrTrip.mode ? ` ${swrTrip.mode}` : ''}. TX stopped.`,
-        shortText: `SWR ${swrTrip.swr.toFixed(2)}:1, TX stopped`,
-        testId: 'swr-trip-banner',
-        action: { label: 'Clear', onClick: clearSwrTrip, testId: 'swr-trip-clear' },
-      }
-    : connected && status?.radioResponding === false
+  } | null = connected && status?.radioResponding === false
       ? status.serialPortPresent === false
         ? { tone: 'red', text: 'USB serial port missing — plug the DigiRig back in', shortText: 'Serial port missing', testId: 'radio-silent-banner' }
         : { tone: 'red', text: 'Radio not responding — check it is on and the CAT cable is seated', shortText: 'Radio not responding', testId: 'radio-silent-banner' }
@@ -1057,7 +1043,6 @@ export default function App() {
             setPhoneMeterTab={setPhoneMeterTab}
             isPhoneQuickControlsCollapsed={isPhoneQuickControlsCollapsed}
             isTuning={isTuning}
-            swrProtection={swrProtection}
             tuneJustFinished={tuneJustFinished}
             attenuatorLevels={attenuatorLevels}
             preampLevels={preampLevels}
@@ -1264,7 +1249,6 @@ export default function App() {
             setIsCompactControlsCollapsed={setIsCompactControlsCollapsed}
             setIsCompactRFPowerCollapsed={setIsCompactRFPowerCollapsed}
             isTuning={isTuning}
-            swrProtection={swrProtection}
             tuneJustFinished={tuneJustFinished}
             attenuatorLevels={attenuatorLevels}
             preampLevels={preampLevels}
@@ -1552,6 +1536,8 @@ export default function App() {
             />
           </Suspense>
         )}
+
+        <MicLevelMeter levelRef={micLevelRef} muted={outboundMuted} />
 
         {/* Rigctld Settings Modal */}
         {isSettingsOpen && (

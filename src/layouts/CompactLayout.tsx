@@ -13,7 +13,6 @@ import type {
   RfLevelCapabilities,
   ConsoleLog,
   SpectrumData,
-  SwrProtectionSettings,
 } from "../types";
 import type { GridItem, GridLayoutCallbacks, PanelType, ViewLayout } from "../types/layout";
 import { PANEL_LABELS } from "../types/layout";
@@ -29,7 +28,6 @@ import PanelPicker from "../components/PanelPicker";
 import CommandConsolePanel from "../panels/CommandConsolePanel";
 import RfLevelsPanel from "../panels/RfLevelsPanel";
 import { MeterHistoryChart } from "../panels/TabbedMeterPanel";
-import SwrProtectionControl from "../components/SwrProtectionControl";
 import PanelItemsSettings from "../components/PanelItemsSettings";
 import type { ItemPrefs } from "../hooks/useItemPrefs";
 import VfoPanel, { VfoCollapsedHeader } from "../panels/VfoPanel";
@@ -167,7 +165,6 @@ export interface CompactLayoutProps {
   setIsCompactControlsCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   setIsCompactRFPowerCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   isTuning: boolean;
-  swrProtection: SwrProtectionSettings;
   tuneJustFinished: boolean;
   attenuatorLevels: string[];
   preampLevels: string[];
@@ -367,7 +364,6 @@ function CompactLayout({
   setIsCompactControlsCollapsed,
   setIsCompactRFPowerCollapsed,
   isTuning,
-  swrProtection,
   tuneJustFinished,
   attenuatorLevels,
   preampLevels,
@@ -694,7 +690,6 @@ function CompactLayout({
             icon={<Zap size={12} />}
             headerActions={
               <>
-                <SwrProtectionControl socket={socket} settings={swrProtection} dense />
                 <PanelItemsSettings variant="compact" caps={rigExtraCapabilities} controlsPrefs={controlsPrefs} />
               </>
             }
@@ -1090,7 +1085,7 @@ function CompactLayout({
     videoStatus, isVideoCollapsed, isElectronSource, videoError,
     audioStatus, localAudioReady, inboundMuted, outboundMuted, audioSettings, audioWasRestarted,
     isCompactControlsCollapsed, isCompactRFPowerCollapsed,
-    isTuning, swrProtection, tuneJustFinished, attenuatorLevels, preampLevels, agcLevels,
+    isTuning, tuneJustFinished, attenuatorLevels, preampLevels, agcLevels,
     nbCapabilities, nrCapabilities, anfCapabilities,
     rigExtraCapabilities, controlsPrefs.overrides, rfLevelsPrefs.overrides, handleSetLevel,
     localRFPower, rfPowerCapabilities, rfLevelCapabilities, localRFLevel, localNRLevel, localNBLevel,
