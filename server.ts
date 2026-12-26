@@ -17,6 +17,7 @@ import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
 import { registerHidrawHandlers } from "./server/hidraw.ts";
 import { registerSolarHandlers, pushSolarData } from "./server/solar.ts";
+import { registerSotaSpots } from "./server/sotaSpots.ts";
 import { startSpectrumListener, stopSpectrumListener } from "./server/spectrum.ts";
 import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
@@ -449,6 +450,9 @@ export async function startServer(appPath?: string, userDataPath?: string) {
       releaseSocketResources(socket.id, clientId, true);
     });
   });
+
+  // Before static serving, whose catch-all would swallow it.
+  registerSotaSpots(app, appVersion);
 
   // Dev / production static serving
   if (process.env.NODE_ENV !== "production" && !process.versions.electron) {

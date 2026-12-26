@@ -81,7 +81,7 @@ export const wwffAccessors: SpotAccessors<WwffSpot> = {
 
 export const potaRange = (home: LatLon | null, s: PotaSpot) =>
   spotRange(home, { call: s.activator, latitude: s.latitude, longitude: s.longitude, grid: s.grid6 || s.grid4 });
-export const sotaRange = (home: LatLon | null, s: SotaSpot) => spotRange(home, { call: s.activatorCallsign });
+export const sotaRange = (home: LatLon | null, s: SotaSpot) => spotRange(home, { call: s.activatorCallsign, latitude: s.latitude, longitude: s.longitude });
 export const wwffRange = (home: LatLon | null, s: WwffSpot) =>
   spotRange(home, { call: s.activator, latitude: s.latitude, longitude: s.longitude });
 
@@ -355,8 +355,8 @@ export function usePotaSpots({
   });
   const sota = useSpotSource<SotaSpot>({
     enabled: sotaEnabled,
-    // SOTA spotting polls api2.sota.org.uk/api/spots/-1/all (public, no auth).
-    fetchUrl: "https://api2.sota.org.uk/api/spots/-1/all",
+    // Served by server/sotaSpots.ts, which reads Spothole.
+    fetchUrl: "/api/spots/sota",
     logPrefix: "sota",
     verboseRef: spotsVerboseRef,
     accessors: sotaAccessors,
