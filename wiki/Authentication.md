@@ -40,7 +40,7 @@ Both roles have identical access to the radio controls, audio, and spots feature
 
 ## Logging Out
 
-Open the header **menu** (☰) and choose **Sign out**. Your JWT token is removed from `localStorage` and the login screen appears immediately.
+Press the **Sign out** button in the top bar. Your JWT token is removed from `localStorage` and the login screen appears immediately.
 
 ---
 

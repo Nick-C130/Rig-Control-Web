@@ -206,7 +206,7 @@ test.describe.serial('Admin / Auth e2e flows', () => {
 
   test('reloading an authenticated session survives via token refresh', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByTitle('Menu').first()).toBeVisible();
+    await expect(page.getByTitle('Settings').first()).toBeVisible();
 
     await page.reload();
 
@@ -214,6 +214,6 @@ test.describe.serial('Admin / Auth e2e flows', () => {
     // land the reload straight back in the authenticated app shell, not
     // bounce through the login screen.
     await expect(page.getByPlaceholder('W1ABC')).toHaveCount(0);
-    await expect(page.getByTitle('Menu').first()).toBeVisible();
+    await expect(page.getByTitle('Settings').first()).toBeVisible();
   });
 });

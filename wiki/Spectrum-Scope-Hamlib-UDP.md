@@ -43,7 +43,7 @@ Power cycle the radio after making these changes so the new baud rate takes effe
 
 ## Step 2 — Set the baud rate in RigControl Web
 
-Open the header **menu** (☰) → **Settings**, go to the **RIGCTLD** tab, and find the **Serial Speed** field under Server Side / Backend Settings.
+Press **Settings** in the top bar, go to the **RIGCTLD** tab, and find the **Serial Speed** field under Server Side / Backend Settings.
 
 Set it to **115200** to match the radio.
 

@@ -20,7 +20,7 @@ const AudioSettingsModal = lazy(() => import("./modals/AudioSettingsModal"));
 import LoginScreen from "./components/LoginScreen";
 import ChangePasswordModal from "./components/ChangePasswordModal";
 import MicLevelMeter from "./components/MicLevelMeter";
-import HeaderMenu from "./components/HeaderMenu";
+import HeaderControls from "./components/HeaderControls";
 import StatusBar, { type RadioState } from "./components/StatusBar";
 import { OperatingContext } from "./components/operating/OperatingContext";
 import { useOperating } from "./components/operating/useOperating";
@@ -29,7 +29,6 @@ import { NoticeAction, NoticeDismiss, noticeToneClasses, type NoticeActionSpec, 
 import { useAuth, nsKey } from "./hooks/useAuth";
 import { useUpdateNotice } from "./hooks/useUpdateNotice";
 import { useTheme } from "./hooks/useTheme";
-import { useUiScale } from "./hooks/useUiScale";
 import { usePotaSpots } from "./hooks/usePotaSpots";
 import { useDxSpots } from "./hooks/useDxSpots";
 import { useLogbook } from "./hooks/useLogbook";
@@ -159,14 +158,9 @@ export default function App() {
     authState === "authenticated",
   );
   const { theme, toggleTheme } = useTheme();
-  const { scale: uiScale, setScale: setUiScale, increase: increaseUiScale, decrease: decreaseUiScale, reset: resetUiScale, canIncrease: canIncreaseUiScale, canDecrease: canDecreaseUiScale } = useUiScale();
-  const uiScaleControls = useMemo(
-    () => ({ scale: uiScale, onSet: setUiScale, onIncrease: increaseUiScale, onDecrease: decreaseUiScale, onReset: resetUiScale, canIncrease: canIncreaseUiScale, canDecrease: canDecreaseUiScale }),
-    [uiScale, setUiScale, increaseUiScale, decreaseUiScale, resetUiScale, canIncreaseUiScale, canDecreaseUiScale]
-  );
 
   // ── Hooks ─────────────────────────────────────────────────────────────────
-  const { isCompact, isPhone, stickyBarHeight, containerRef, stickyBarRef } = useLayoutState(uiScale);
+  const { isCompact, isPhone, stickyBarHeight, containerRef, stickyBarRef } = useLayoutState();
   const [isCompactEditMode, setIsCompactEditMode] = useState(false);
   const [isPhoneEditMode, setIsPhoneEditMode] = useState(false);
   const {
@@ -902,7 +896,7 @@ export default function App() {
         )}
       >
         {/* Header / Connection: one fixed, small bar. Notices take its middle beside the status bar. */}
-        <header className="bg-panel rounded-xl border border-line shadow-2xl py-1 px-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <header className="bg-panel rounded-xl border border-line shadow-2xl py-1 px-2 grid grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
           <img src="/rcw-r-64.png" className="w-5 h-5 flex-shrink-0 justify-self-start" alt="RigControl Web" />
           <div className="min-w-0 w-full flex flex-col items-center gap-0.5">
             {headerNotice ? (
@@ -936,7 +930,7 @@ export default function App() {
             {statusBar}
           </div>
           <div className="justify-self-end">
-              <HeaderMenu
+              <HeaderControls
                 uiConnected={uiConnected}
                 onToggleConnect={handleConnect}
                 rigctldRunning={rigctldProcessStatus === "running"}
@@ -949,7 +943,6 @@ export default function App() {
                 onToggleWindowFullscreen={!isPhone && windowFullscreenAvailable ? toggleWindowFullscreen : undefined}
                 theme={theme}
                 onToggleTheme={toggleTheme}
-                uiScale={uiScaleControls}
                 onLogout={logout}
                 callsign={currentUser?.callsign ?? ''}
               />

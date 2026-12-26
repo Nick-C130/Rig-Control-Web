@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 // Native window full screen for the desktop (Electron) app, issue #135. State
 // lives in the main process (the same flag F11 toggles) and is pushed here, so
-// the header menu label stays right however full screen was entered or left.
+// the top bar button label stays right however full screen was entered or left.
 // In a plain browser `available` is false and the menu shows no row: browsers
 // have their own F11, and the Fullscreen API can't see it.
 export function useWindowFullscreen(): { available: boolean; isFullscreen: boolean; toggle: () => void } {
