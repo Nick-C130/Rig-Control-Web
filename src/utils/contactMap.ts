@@ -7,6 +7,9 @@ export interface PlacedContact {
   at: LatLon;
   /** True when only the callsign says roughly where they are. */
   approximate: boolean;
+  /** The report I gave them and the one they gave me, for the map's styling. */
+  rstSent?: string;
+  rstRcvd?: string;
 }
 
 // Rough centres for stations that gave no grid or park, so the map still works with no
