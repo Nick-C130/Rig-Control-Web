@@ -20,6 +20,7 @@ import { PANEL_LABELS } from "../types/layout";
 import type { SolarData } from "../types/solar";
 import SolarPanel from "../panels/SolarPanel";
 import MufMapPanel from "../panels/MufMapPanel";
+import PropagationPanel from "../panels/PropagationPanel";
 import SpectrumHamlibPanel from "../panels/SpectrumHamlibPanel";
 import SpectrumAudioPanel from "../panels/SpectrumAudioPanel";
 import PanelChrome from "../components/PanelChrome";
@@ -51,7 +52,7 @@ export type { GridLayoutCallbacks };
 const COMPACT_PANEL_TYPES: PanelType[] = [
   'vfo', 'smeter', 'video_feed', 'audio_feed', 'controls', 'rflevels',
   'cwdecode', 'ft8decode', 'commandconsole', 'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'solar', 'mufmap',
-  'spectrum_hamlib', 'spectrum_audio', 'logbook',
+  'spectrum_hamlib', 'spectrum_audio', 'logbook', 'propagation',
 ];
 
 export type CompactSegment =
@@ -279,6 +280,8 @@ export interface CompactLayoutProps {
   setIsSolarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   isMufMapCollapsed: boolean;
   setIsMufMapCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
+  isPropagationCollapsed: boolean;
+  setIsPropagationCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
 
   // Grid layout
   compactLayout: ViewLayout;
@@ -475,6 +478,8 @@ function CompactLayout({
   setIsSolarCollapsed,
   isMufMapCollapsed,
   setIsMufMapCollapsed,
+  isPropagationCollapsed,
+  setIsPropagationCollapsed,
   compactLayout,
   setCompactLayout,
   isEditMode,
@@ -947,6 +952,21 @@ function CompactLayout({
           </PanelChrome>
         );
 
+      case 'propagation':
+        return (
+          <PanelChrome
+            title="Propagation"
+            icon={<Radio size={12} />}
+            isCollapsed={isPropagationCollapsed}
+            setIsCollapsed={setIsPropagationCollapsed}
+            className="shadow-lg"
+            bodyClassName="p-0"
+            headerSize="sm"
+          >
+            <PropagationPanel socket={socket} solarData={solarData} callsign={callsign} />
+          </PanelChrome>
+        );
+
       case 'spectrum_hamlib':
         return (
           <SpectrumHamlibPanel
@@ -1082,7 +1102,7 @@ function CompactLayout({
     // them here a tick would not re-render the table until some unrelated dependency changed.
     renderSpotsTable, renderSotaSpotsTable, renderWwffSpotsTable, renderDxSpotsTable,
     isConsoleCollapsed, consoleLogs, rawCommand,
-    solarData, requestSolarData, isSolarCollapsed, isMufMapCollapsed,
+    solarData, requestSolarData, isSolarCollapsed, isMufMapCollapsed, isPropagationCollapsed,
     compactLayout, isEditMode, gridCallbacks,
     spectrumSettings, spectrumEnabled, spectrumSupported,
     isSpectrumHamlibCollapsed, isSpectrumAudioCollapsed,

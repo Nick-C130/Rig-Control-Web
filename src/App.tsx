@@ -184,9 +184,10 @@ export default function App() {
     [compactLayout.items, phoneLayout.items]
   );
 
+  // The Propagation panel rates bands from the same solar data.
   const hasSolarPanel = useMemo(() =>
-    compactLayout.items.some(i => i.panelType === 'solar') ||
-    phoneLayout.items.some(i => i.panelType === 'solar'),
+    compactLayout.items.some(i => i.panelType === 'solar' || i.panelType === 'propagation') ||
+    phoneLayout.items.some(i => i.panelType === 'solar' || i.panelType === 'propagation'),
     [compactLayout.items, phoneLayout.items]
   );
 
@@ -234,6 +235,8 @@ export default function App() {
     isPhoneSolarCollapsed, setIsPhoneSolarCollapsed,
     isCompactMufMapCollapsed, setIsCompactMufMapCollapsed,
     isPhoneMufMapCollapsed, setIsPhoneMufMapCollapsed,
+    isCompactPropagationCollapsed, setIsCompactPropagationCollapsed,
+    isPhonePropagationCollapsed, setIsPhonePropagationCollapsed,
     isCompactCwDecodeCollapsed, setIsCompactCwDecodeCollapsed,
     isPhoneCwDecodeCollapsed, setIsPhoneCwDecodeCollapsed,
     isCompactFt8DecodeCollapsed, setIsCompactFt8DecodeCollapsed,
@@ -1211,6 +1214,8 @@ export default function App() {
             setIsSolarCollapsed={setIsPhoneSolarCollapsed}
             isMufMapCollapsed={isPhoneMufMapCollapsed}
             setIsMufMapCollapsed={setIsPhoneMufMapCollapsed}
+            isPropagationCollapsed={isPhonePropagationCollapsed}
+            setIsPropagationCollapsed={setIsPhonePropagationCollapsed}
             isCwDecodeCollapsed={isPhoneCwDecodeCollapsed}
             setIsCwDecodeCollapsed={setIsPhoneCwDecodeCollapsed}
             isFt8DecodeCollapsed={isPhoneFt8DecodeCollapsed}
@@ -1396,6 +1401,8 @@ export default function App() {
             setIsSolarCollapsed={setIsCompactSolarCollapsed}
             isMufMapCollapsed={isCompactMufMapCollapsed}
             setIsMufMapCollapsed={setIsCompactMufMapCollapsed}
+            isPropagationCollapsed={isCompactPropagationCollapsed}
+            setIsPropagationCollapsed={setIsCompactPropagationCollapsed}
             compactLayout={compactLayout}
             setCompactLayout={setCompactLayout}
             isEditMode={isCompactEditMode}

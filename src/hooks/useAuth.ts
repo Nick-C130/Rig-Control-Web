@@ -201,7 +201,6 @@ export const NAMESPACED_KEYS = [
   // Highest release version the admin dismissed in the header (useUpdateNotice.ts, #139)
   "update-dismissed-version",
   MUFMAP_STORAGE_KEY,
-
   // Panel collapse state (usePanelState.ts / usePotaSpots.tsx), current keys
   "compact-vfo-collapsed",
   "phone-vfo-collapsed",
@@ -217,6 +216,8 @@ export const NAMESPACED_KEYS = [
   "phone-solar-collapsed",
   "compact-mufmap-collapsed",
   "phone-mufmap-collapsed",
+  "compact-propagation-collapsed",
+  "phone-propagation-collapsed",
   "compact-cwdecode-collapsed",
   "phone-cwdecode-collapsed",
   "compact-spectrum-hamlib-collapsed",

@@ -21,6 +21,7 @@ import { PANEL_LABELS } from "../types/layout";
 import type { SolarData } from "../types/solar";
 import SolarPanel from "../panels/SolarPanel";
 import MufMapPanel from "../panels/MufMapPanel";
+import PropagationPanel from "../panels/PropagationPanel";
 import PanelChrome from "../components/PanelChrome";
 import EditToolbar from "../components/EditToolbar";
 import PanelPicker from "../components/PanelPicker";
@@ -52,7 +53,7 @@ import SpectrumAudioPanel from "../panels/SpectrumAudioPanel";
 const PHONE_PANEL_TYPES: PanelType[] = [
   'vfo', 'video_feed', 'audio_feed', 'smeter', 'controls',
   'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'cwdecode', 'ft8decode', 'commandconsole', 'solar', 'mufmap',
-  'spectrum_hamlib', 'spectrum_audio', 'logbook',
+  'spectrum_hamlib', 'spectrum_audio', 'logbook', 'propagation',
 ];
 
 export interface PhoneLayoutProps {
@@ -271,6 +272,8 @@ export interface PhoneLayoutProps {
   setIsSolarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   isMufMapCollapsed: boolean;
   setIsMufMapCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
+  isPropagationCollapsed: boolean;
+  setIsPropagationCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   isCwDecodeCollapsed: boolean;
   setIsCwDecodeCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   isFt8DecodeCollapsed: boolean;
@@ -486,6 +489,8 @@ function PhoneLayout({
   setIsSolarCollapsed,
   isMufMapCollapsed,
   setIsMufMapCollapsed,
+  isPropagationCollapsed,
+  setIsPropagationCollapsed,
   isCwDecodeCollapsed,
   setIsCwDecodeCollapsed,
   isFt8DecodeCollapsed,
@@ -945,6 +950,20 @@ function PhoneLayout({
             headerSize="md"
           >
             <MufMapPanel heightPx={item.heightPx} callsign={callsign} />
+          </PanelChrome>
+        );
+
+      case 'propagation':
+        return (
+          <PanelChrome
+            title="Propagation"
+            icon={<Radio size={12} />}
+            isCollapsed={isPropagationCollapsed}
+            setIsCollapsed={setIsPropagationCollapsed}
+            bodyClassName="p-0"
+            headerSize="md"
+          >
+            <PropagationPanel socket={socket} solarData={solarData} callsign={callsign} />
           </PanelChrome>
         );
 

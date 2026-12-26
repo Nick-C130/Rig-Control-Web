@@ -23,6 +23,7 @@ import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
 import { createLogbook } from "./server/logbook.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
+import { registerPskHandlers, releasePskForSocket, closePsk } from "./server/pskReporter.ts";
 import { resolvePort, probePort, saveConfiguredPort } from "./server/serverConfig.ts";
 import {
   initAuth,
@@ -289,6 +290,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerSerialHandlers(socket);
     registerHidrawHandlers(socket);
     registerSolarHandlers(socket, ctx);
+    registerPskHandlers(socket);
     pushSolarData(socket, ctx);
     registerAdminHandlers(socket, ctx);
     logbook.register(socket);
@@ -335,6 +337,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     // Unkey the rig if this socket was the one holding PTT (#124); fire-and-forget, errors are
     // handled and logged inside.
     void releasePttForSocket(ctx, socketId);
+    releasePskForSocket(socketId);
 
     if (ctx.activeCwClientId === socketId) {
       stopCwTick(ctx);
@@ -533,6 +536,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
 
     done = step("stopUpdateChecks");
     stopUpdateChecks(ctx);
+    closePsk();
     done();
 
     // stopIqScope awaits naudiodon's async quit(); cap it like stopAudio so shutdown always proceeds.
