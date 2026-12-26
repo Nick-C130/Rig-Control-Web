@@ -32,6 +32,7 @@ import RfLevelsPanel from "../panels/RfLevelsPanel";
 import VfoPanel, { VfoCollapsedHeader } from "../panels/VfoPanel";
 import VideoFeedPanel, { VideoFeedHeaderActions } from "../panels/VideoFeedPanel";
 import { AudioFeedHeaderActions } from "../panels/AudioFeedPanel";
+import LogbookPanel from "../panels/LogbookPanel";
 import SpotsPanel, { SpotSettingsGear } from "../panels/SpotsPanel";
 import SpotComboPanel from "../panels/SpotComboPanel";
 // Lazy-loaded: only opened via explicit user action (settings gear icons), see issue #109.
@@ -51,7 +52,7 @@ import SpectrumAudioPanel from "../panels/SpectrumAudioPanel";
 const PHONE_PANEL_TYPES: PanelType[] = [
   'vfo', 'video_feed', 'audio_feed', 'smeter', 'controls',
   'spots_pota', 'spots_sota', 'spots_wwff', 'spots_dx', 'spots_combo', 'cwdecode', 'ft8decode', 'commandconsole', 'solar', 'mufmap',
-  'spectrum_hamlib', 'spectrum_audio',
+  'spectrum_hamlib', 'spectrum_audio', 'logbook',
 ];
 
 export interface PhoneLayoutProps {
@@ -866,6 +867,9 @@ function PhoneLayout({
             />
           </PanelChrome>
         );
+
+      case 'logbook':
+        return <LogbookPanel socket={socket} status={status} connected={connected} />;
 
       case 'cwdecode':
         return (
