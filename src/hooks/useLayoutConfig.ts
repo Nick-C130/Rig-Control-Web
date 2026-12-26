@@ -19,12 +19,13 @@ export const DEFAULT_COMPACT_LAYOUT: ViewLayout = {
     { i: 'spots_combo',     x: 2, y: 1, w: 1, h: 1, minW: 1, minH: 1, panelType: 'spots_combo' },
     { i: 'solar',           x: 2, y: 2, w: 1, h: 1, minW: 1, minH: 1, panelType: 'solar' },
     { i: 'mufmap',          x: 2, y: 3, w: 1, h: 1, minW: 1, minH: 1, panelType: 'mufmap' },
+    { i: 'propagation',     x: 2, y: 4, w: 1, h: 1, minW: 1, minH: 1, panelType: 'propagation' },
   ],
 };
 
 export const DEFAULT_PHONE_LAYOUT: ViewLayout = {
   cols: 1,
-  rows: 10,
+  rows: 11,
   items: [
     { i: 'vfo',             x: 0, y: 0, w: 1, h: 1, minW: 1, minH: 1, panelType: 'vfo' },
     { i: 'spectrum_hamlib', x: 0, y: 1, w: 1, h: 2, minW: 1, minH: 2, panelType: 'spectrum_hamlib' },
@@ -35,6 +36,7 @@ export const DEFAULT_PHONE_LAYOUT: ViewLayout = {
     { i: 'spots_combo',     x: 0, y: 7, w: 1, h: 1, minW: 1, minH: 1, panelType: 'spots_combo' },
     { i: 'solar',           x: 0, y: 8, w: 1, h: 1, minW: 1, minH: 1, panelType: 'solar' },
     { i: 'mufmap',          x: 0, y: 9, w: 1, h: 1, minW: 1, minH: 1, panelType: 'mufmap' },
+    { i: 'propagation',     x: 0, y: 10, w: 1, h: 1, minW: 1, minH: 1, panelType: 'propagation' },
   ],
 };
 
