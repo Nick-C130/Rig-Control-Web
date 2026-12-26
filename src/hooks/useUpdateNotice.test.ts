@@ -1,19 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { Socket } from 'socket.io-client';
 import { shouldShowUpdateNotice, useUpdateNotice, type UpdateInfo } from './useUpdateNotice';
 import { nsKey } from './useAuth';
-
-class StubSocket {
-  private handlers = new Map<string, Set<(...a: any[]) => void>>();
-  emit = vi.fn();
-  on(e: string, h: (...a: any[]) => void) {
-    if (!this.handlers.has(e)) this.handlers.set(e, new Set());
-    this.handlers.get(e)!.add(h);
-  }
-  off(e: string, h: (...a: any[]) => void) { this.handlers.get(e)?.delete(h); }
-  serverEmit(e: string, d: unknown) { this.handlers.get(e)?.forEach(h => h(d)); }
-}
+import { FakeSocket } from '../../tests/helpers/fakeSocket';
 
 const info = (latestVersion: string | null, over: Partial<UpdateInfo> = {}): UpdateInfo => ({
   enabled: true,
@@ -47,9 +36,9 @@ describe('shouldShowUpdateNotice (#139)', () => {
 describe('useUpdateNotice (#139)', () => {
   beforeEach(() => localStorage.clear());
 
-  const setup = (callsign = 'ADMIN', isAdmin = true, authenticated = true, socket = new StubSocket()) => {
+  const setup = (callsign = 'ADMIN', isAdmin = true, authenticated = true, socket = new FakeSocket()) => {
     const ns = (k: string) => nsKey(callsign, k);
-    const hook = renderHook(() => useUpdateNotice(socket as unknown as Socket, ns, callsign, isAdmin, authenticated));
+    const hook = renderHook(() => useUpdateNotice(socket.asSocket(), ns, callsign, isAdmin, authenticated));
     return { socket, ...hook };
   };
 

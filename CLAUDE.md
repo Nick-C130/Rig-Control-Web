@@ -42,9 +42,11 @@ There is no hot-reload for `server.ts` or any module under `server/` — restart
 
 ## Testing
 
+**Every change in behaviour ships with a test. Read [tests/README.md](tests/README.md) first**: it says which layer to use, where the file goes, and which shared helpers (`tests/helpers/`, the `rig` e2e fixture) to use instead of writing new stubs. Unit tests run as two Vitest projects by folder (`client`: `src/**`, jsdom; `node`: `server/**` and `tests/unit/**`).
+
 Four layers, split by what they need and whether real hardware is required:
 
-- **Vitest unit tests** (`npm test`, jsdom environment) — pure logic only: hook reducers against a stub Socket.io client (`src/hooks/useSpectrum.test.ts`), server-side parsers (`server/rigComm.test.ts`). No real DOM canvas rendering, no real sockets — see `vitest.config.ts`. Server-only test files that don't need jsdom add a `// @vitest-environment node` docblock at the top.
+- **Vitest unit tests** (`npm test`, jsdom environment) — pure logic only: hook reducers against a stub Socket.io client (`src/hooks/useSpectrum.test.ts`), server-side parsers (`server/rigComm.test.ts`). No real DOM canvas rendering, no real sockets — see `vitest.config.ts`. Server tests run under Node automatically; no `@vitest-environment` docblock is needed.
 - **Playwright e2e, hardware-independent** (`npm run test:e2e`) — drives the real app in a real browser against a real, isolated server instance, using three techniques to avoid needing physical hardware (plus a fourth for third-party network dependencies, below):
   - **Rig-status panels**: a real `rigctld` bound to Hamlib's built-in **Dummy** rig backend (model 1), not a hand-rolled fake — see `tests/fixtures/rigctld-dummy.ts`. This exercises the actual Hamlib protocol/parsing path end-to-end. Pilot: `tests/e2e/vfo-panel.spec.ts`.
   - **Hamlib UDP spectrum**: `server/spectrum.ts`'s multicast listener trusts any correctly-shaped sender, so `tests/fixtures/synthetic-udp.ts` sends synthetic Hamlib-5.x-shaped JSON packets directly — zero production code changes needed. Pilot: `tests/e2e/spectrum-hamlib-panel.spec.ts`.
@@ -80,7 +82,7 @@ Windows/macOS audio (`naudiodon`'s WASAPI/CoreAudio backends) remains manual-ver
 
 Run all of these before tagging a release:
 
-1. **Automated test suite**: `npm run lint && npm run test && npm run test:e2e` — also runs automatically on every push/PR via `.github/workflows/test.yml` (signal only, not a hard gate — see that file's header comment for why). `npm run test:e2e` mocks the POTA/SOTA/WWFF feeds, so for a release also run **`npm run test:e2e:live-spots` once, last**: the only test that polls the real APIs (repeating it risks a WWFF 429).
+1. **Automated test suite**: `npm run lint && npm run test && npm run test:e2e` — `.github/workflows/test.yml` runs lint and unit tests on every PR and push to `main`, and all three on release tags (signal only, not a hard gate; see that file's header comment). `npm run test:e2e` mocks the POTA/SOTA/WWFF feeds, so for a release also run **`npm run test:e2e:live-spots` once, last**: the only test that polls the real APIs (repeating it risks a WWFF 429).
 2. **FT4222 hardware test** (if an FT-710 is available): `npm run test:hardware`, radio connected via USB, nothing else using the device concurrently.
 3. **Linux Package Smoke Test**: verifies DEB/RPM packages install cleanly and all shared libraries resolve on the minimum supported distros (Ubuntu 24.04, Fedora 39):
 

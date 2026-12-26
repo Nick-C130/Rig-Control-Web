@@ -1,5 +1,11 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { test as base, type Browser } from '@playwright/test';
 import { routeSpots } from './spot-fixtures.ts';
+import { startDummyRigctld, type DummyRigctld } from './rigctld-dummy.ts';
+import { connectToDummy, disconnectFromDummy } from '../e2e/connect-helper.ts';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // Shared `test` for every e2e spec. It makes the POTA/SOTA/WWFF spot feeds hermetic:
 // the default layout contains the combo spots panel, so every page load fetches all three
@@ -13,7 +19,26 @@ import { routeSpots } from './spot-fixtures.ts';
 //
 // Live polling is opt-in, for the pre-release check only: tests/e2e/spots-live.spec.ts sets
 // `liveSpots: true` and is skipped unless RCW_E2E_LIVE_SPOTS=1 (npm run test:e2e:live-spots).
-export const test = base.extend<object, { liveSpots: boolean }>({
+//
+// `rig`: ask for it in a test (`async ({ page, rig }) => ...`) to get the app already loaded and
+// connected to its own fresh Hamlib Dummy rig. It disconnects and stops the rig afterwards, even
+// when the test fails, so a failure can't leave the shared server connected for the next spec.
+export const test = base.extend<{ rig: DummyRigctld }, { liveSpots: boolean }>({
+  rig: async ({ page }, use) => {
+    const dummy = await startDummyRigctld(REPO_ROOT);
+    try {
+      await page.goto('/');
+      await connectToDummy(page, dummy);
+      try {
+        await use(dummy);
+      } finally {
+        await disconnectFromDummy(page);
+      }
+    } finally {
+      await dummy.stop();
+    }
+  },
+
   liveSpots: [false, { option: true, scope: 'worker' }],
 
   browser: [
