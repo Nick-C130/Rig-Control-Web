@@ -41,12 +41,35 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     await expect(ptt).toBeEnabled();
 
     // Move focus off any typing-target element (frequency input etc.).
-    await page.getByRole('heading', { name: 'RigControl Web' }).click();
+    await page.getByRole('img', { name: 'RigControl Web' }).click();
 
     await page.keyboard.down('Backquote');
     await expect(ptt).toHaveClass(/border-red-500/, { timeout: 10_000 });
     await page.keyboard.up('Backquote');
     await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
+
+    await disconnectFromDummy(page);
+  });
+
+  test('works inside a text box without typing anything, and unkeys on focus loss', async ({ page }) => {
+    await page.goto('/');
+    await connectToDummy(page, dummy);
+
+    const ptt = page.getByTestId('controls-ptt-button');
+    await openSettings(page);
+    const field = page.locator('div.space-y-1:has(label:text-is("Host Address")) input');
+    await field.focus();
+    const before = await field.inputValue();
+    await page.keyboard.down('Backquote');
+    await expect(ptt).toHaveClass(/border-red-500/, { timeout: 10_000 });
+    // Holding the key auto-repeats; the repeats must not type either.
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Backquote');
+    await expect(field).toHaveValue(before);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
+    await page.keyboard.up('Backquote');
+    await expect(field).toHaveValue(before);
+    await page.locator('button:has(svg.lucide-x)').click();
 
     await disconnectFromDummy(page);
   });
@@ -73,7 +96,7 @@ test.describe('PTT hotkey against a real rigctld Dummy backend', () => {
     await expect(page.getByRole('button', { name: 'KeyG', exact: true })).toBeVisible();
 
     await page.locator('button:has(svg.lucide-x)').click(); // close settings modal
-    await page.getByRole('heading', { name: 'RigControl Web' }).click();
+    await page.getByRole('img', { name: 'RigControl Web' }).click();
 
     const ptt = page.getByTestId('controls-ptt-button');
     await page.keyboard.down('KeyG');

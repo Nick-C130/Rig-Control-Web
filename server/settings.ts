@@ -1,7 +1,6 @@
 import fs from "fs";
 import { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
-import { sanitizeSwrThreshold } from "./swrProtection.ts";
 import { sanitizePttSettings } from "./ptt.ts";
 import { sanitizeHeaderText } from "./headerText.ts";
 import { vlogInfra as vlog, vlogDx, debugFlags, setDebugFlag, type DebugFlags } from "./vlog.ts";
@@ -64,12 +63,6 @@ export function loadSettings(ctx: ServerContext, settingsFile: string): void {
     ctx.headerText = sanitizeHeaderText(data.headerText) ?? "";
     // On unless explicitly disabled, so installs predating #139 get checks by default.
     ctx.updateChecksEnabled = data.updateChecksEnabled !== false;
-    if (data.swrProtection) {
-      ctx.swrProtection = {
-        enabled: data.swrProtection.enabled === true,
-        threshold: sanitizeSwrThreshold(data.swrProtection.threshold),
-      };
-    }
     if (data.debugFlags) {
       // OR semantics: a persisted "off" must never silently defeat an
       // explicit --debug-x CLI/env flag for this session, but a persisted
@@ -102,7 +95,6 @@ export function saveSettings(ctx: ServerContext, settingsFile: string): void {
       dxClusterSettings: ctx.dxClusterSettings,
       cwSettings: ctx.cwSettings,
       spectrumSettings: ctx.spectrumSettings,
-      swrProtection: ctx.swrProtection,
       singleSessionPerUser: ctx.singleSessionPerUser,
       headerText: ctx.headerText,
       updateChecksEnabled: ctx.updateChecksEnabled,
@@ -173,14 +165,6 @@ export function registerSettingsHandlers(
         onSpectrumEnabledChanged(ctx.spectrumSettings.enabled);
       }
       socket.emit("settings-data", { spectrumSettings: ctx.spectrumSettings });
-    }
-    if (data.swrProtection !== undefined) {
-      ctx.swrProtection = {
-        enabled: data.swrProtection.enabled === true,
-        threshold: sanitizeSwrThreshold(data.swrProtection.threshold, ctx.swrProtection.threshold),
-      };
-      // Echo the sanitized value back so the saver's UI shows what was actually stored.
-      socket.emit("settings-data", { swrProtection: ctx.swrProtection });
     }
 
     ctx.saveSettings();

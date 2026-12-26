@@ -1,6 +1,6 @@
 # POTA, SOTA, and WWFF Spots
 
-RigControl Web can display live activator spots for **Parks on the Air (POTA)**, **Summits on the Air (SOTA)**, and **World Wide Flora & Fauna (WWFF)**. Spots are pulled directly from the respective APIs and updated automatically. Clicking any spot instantly tunes your radio to that frequency and sets the correct mode — no manual dial twisting needed.
+RigControl Web can display live activator spots for **Parks on the Air (POTA)**, **Summits on the Air (SOTA)**, and **World Wide Flora & Fauna (WWFF)**. POTA and WWFF spots come from their own APIs, SOTA spots come from the [Spothole](https://spothole.app) aggregator, and all update automatically. Clicking any spot instantly tunes your radio to that frequency and sets the correct mode — no manual dial twisting needed.
 
 > Looking for a specific station or region rather than award-program activators? See [DX Cluster Spotting](DX-Cluster-Spotting) for the live telnet DX Cluster feed instead.
 
@@ -83,7 +83,7 @@ Click a spot's frequency in the spots table to instantly tune your radio to it a
 
 For SSB spots, the app automatically selects **USB** for frequencies above 10 MHz and **LSB** for frequencies at or below 10 MHz, following the standard band plan convention.
 
-> You must be connected to your rig (the header menu button is green) for click-to-tune to work. If you are not connected, the frequency links are grayed out with a tooltip reminding you to connect first.
+> You must be connected to your rig (the top bar Settings button is green) for click-to-tune to work. If you are not connected, the frequency links are grayed out with a tooltip reminding you to connect first.
 
 ---
 
@@ -126,7 +126,7 @@ If you are using the **All Spots** panel, all three spot types (POTA, SOTA, WWFF
 
 ### Spots Load on One Machine But Not Another
 
-Spots are fetched browser-side directly from external APIs (api.pota.app, api2.sota.org.uk, spots.wwff.co). If one machine works and another does not, check:
+POTA and WWFF spots are fetched by the browser from api.pota.app and spots.wwff.co. SOTA spots are fetched by the RigControl Web server from [Spothole](https://spothole.app), so that computer needs to reach spothole.app. If one machine works and another does not, check:
 
 - **System clock** — see above. This is the most common cause.
 - **Firewall or security software** — the fetch requests are outbound HTTPS to the spot APIs. Corporate firewalls, VPNs, or antivirus software may block these connections on one machine but not another.

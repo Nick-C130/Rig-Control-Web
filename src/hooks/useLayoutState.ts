@@ -1,9 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { layoutWidth } from "../utils/uiScale";
 
-// uiScale is a dependency because browser CSS zoom changes the usable width
-// without firing a resize event (issue #123).
-export function useLayoutState(uiScale = 1) {
+export function useLayoutState() {
   const [isCompact, setIsCompact] = useState(() => {
     const saved = localStorage.getItem("is-compact");
     return saved === null ? true : saved === "true";
@@ -16,15 +13,14 @@ export function useLayoutState(uiScale = 1) {
 
   useEffect(() => {
     const handleResize = () => {
-      const width = layoutWidth(window.innerWidth, uiScale, !window.electron?.setZoomFactor);
-      const mobile = width < 768;
+      const mobile = window.innerWidth < 768;
       setIsPhone(mobile);
       setIsCompact(!mobile);
     };
     handleResize();
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [uiScale]);
+  }, []);
 
   useEffect(() => {
     const el = stickyBarRef.current;

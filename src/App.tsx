@@ -7,8 +7,6 @@ import {
   Monitor,
   Zap,
   X,
-  ChevronDown,
-  ChevronUp,
 } from "lucide-react";
 import { cn } from "./utils";
 import PhoneLayout from "./layouts/PhoneLayout";
@@ -21,7 +19,8 @@ const VideoSettingsModal = lazy(() => import("./modals/VideoSettingsModal"));
 const AudioSettingsModal = lazy(() => import("./modals/AudioSettingsModal"));
 import LoginScreen from "./components/LoginScreen";
 import ChangePasswordModal from "./components/ChangePasswordModal";
-import HeaderMenu from "./components/HeaderMenu";
+import MicLevelMeter from "./components/MicLevelMeter";
+import HeaderControls from "./components/HeaderControls";
 import StatusBar, { type RadioState } from "./components/StatusBar";
 import { OperatingContext } from "./components/operating/OperatingContext";
 import { useOperating } from "./components/operating/useOperating";
@@ -30,7 +29,6 @@ import { NoticeAction, NoticeDismiss, noticeToneClasses, type NoticeActionSpec, 
 import { useAuth, nsKey } from "./hooks/useAuth";
 import { useUpdateNotice } from "./hooks/useUpdateNotice";
 import { useTheme } from "./hooks/useTheme";
-import { useUiScale } from "./hooks/useUiScale";
 import { usePotaSpots } from "./hooks/usePotaSpots";
 import { useDxSpots } from "./hooks/useDxSpots";
 import { useLogbook } from "./hooks/useLogbook";
@@ -160,14 +158,9 @@ export default function App() {
     authState === "authenticated",
   );
   const { theme, toggleTheme } = useTheme();
-  const { scale: uiScale, setScale: setUiScale, increase: increaseUiScale, decrease: decreaseUiScale, reset: resetUiScale, canIncrease: canIncreaseUiScale, canDecrease: canDecreaseUiScale } = useUiScale();
-  const uiScaleControls = useMemo(
-    () => ({ scale: uiScale, onSet: setUiScale, onIncrease: increaseUiScale, onDecrease: decreaseUiScale, onReset: resetUiScale, canIncrease: canIncreaseUiScale, canDecrease: canDecreaseUiScale }),
-    [uiScale, setUiScale, increaseUiScale, decreaseUiScale, resetUiScale, canIncreaseUiScale, canDecreaseUiScale]
-  );
 
   // ── Hooks ─────────────────────────────────────────────────────────────────
-  const { isCompact, isPhone, stickyBarHeight, containerRef, stickyBarRef } = useLayoutState(uiScale);
+  const { isCompact, isPhone, stickyBarHeight, containerRef, stickyBarRef } = useLayoutState();
   const [isCompactEditMode, setIsCompactEditMode] = useState(false);
   const [isPhoneEditMode, setIsPhoneEditMode] = useState(false);
   const {
@@ -224,6 +217,7 @@ export default function App() {
     showSetupModal, setShowSetupModal,
     phoneMeterTab, setPhoneMeterTab,
     activeMeter, setActiveMeter,
+    meterBars, setMeterBars,
     compactControlsPrefs, phoneControlsPrefs,
     compactRfLevelsPrefs, phoneRfLevelsPrefs,
     isCompactVFOCollapsed, setIsCompactVFOCollapsed,
@@ -255,8 +249,6 @@ export default function App() {
     isCompactRFPowerCollapsed, setIsCompactRFPowerCollapsed,
     isPhoneMeterCollapsed, setIsPhoneMeterCollapsed,
     isPhoneQuickControlsCollapsed, setIsPhoneQuickControlsCollapsed,
-    isCompactHeaderCollapsed, setIsCompactHeaderCollapsed,
-    isPhoneHeaderCollapsed, setIsPhoneHeaderCollapsed,
   } = usePanelState(currentUser?.callsign ?? "");
 
   const {
@@ -355,6 +347,8 @@ export default function App() {
     inboundVolume, setInboundVolume,
     outboundMuted, setOutboundMuted,
     localAudioReady,
+    txMonitor, setTxMonitor, txMonitorVolume, setTxMonitorVolume,
+    micLevelRef,
     audioWasRestarted, setAudioWasRestarted,
     isBackendEngineCollapsed, toggleBackendEngineCollapsed,
     audioContextRef,
@@ -398,9 +392,6 @@ export default function App() {
     localNRLevel, setLocalNRLevel,
     localNBLevel, setLocalNBLevel,
     isTuning,
-    swrProtection,
-    swrTrip,
-    clearSwrTrip,
     headerText,
     tuneJustFinished,
     isDraggingRF,
@@ -459,11 +450,20 @@ export default function App() {
     pttRebindError,
   } = usePttHotkey({
     connected: effectivelyConnected,
+    authenticated: authState === "authenticated",
+    capturingCwKey: rebindTarget !== null,
     rigctldSettings,
     setRigctldSettings,
     handleSetPTT,
     cwSettingsRef,
   });
+
+  // Closing Settings ends any key capture, which would otherwise leave the PTT key switched off.
+  useEffect(() => {
+    if (isSettingsOpen) return;
+    setPttRebindActive(false);
+    setRebindTarget(null);
+  }, [isSettingsOpen, setPttRebindActive, setRebindTarget]);
 
   const {
     bridgeEnabled, setBridgeEnabled,
@@ -602,12 +602,13 @@ export default function App() {
     if (isCompact) {
       if (activeMeter === 'swr' && isPtt) visible.push('swr');
       if (activeMeter === 'alc' && isPtt) visible.push('alc');
-      if (activeMeter === 'vdd') visible.push('vdd');
+      if (activeMeter === 'vdd' || meterBars) visible.push('vdd');
     } else {
       if (isPtt) { visible.push('swr', 'alc', 'vdd'); }
+      else if (meterBars) visible.push('vdd');
     }
     socket.emit("set-visible-meters", visible);
-  }, [socket, isCompact, activeMeter, status?.ptt]);
+  }, [socket, isCompact, activeMeter, meterBars, status?.ptt]);
 
   // Tell the server which configurable functions/levels this client shows, so it polls only those
   // (#134). Per-socket on the server, so it is re-sent on every (re)connect.
@@ -799,6 +800,7 @@ export default function App() {
     bandwidth: status.bandwidth,
     rfPower: status.rfpower,
     rigNumber: rigctldSettings.rigNumber,
+    maxWatts: status.maxWatts,
     availableModes,
     park: stationLog.log?.park ?? "",
     setFrequency: handleSetFreq,
@@ -830,14 +832,6 @@ export default function App() {
     );
   }
 
-  const isHeaderCollapsed = isPhone ? isPhoneHeaderCollapsed : isCompactHeaderCollapsed;
-  const setHeaderCollapsed = isPhone ? setIsPhoneHeaderCollapsed : setIsCompactHeaderCollapsed;
-  // SWR protection trip (#128): top priority, and carries a Clear action since TX stays blocked
-  // until it's cleared. Lives here (not a floating toast) so it shows in both the expanded and
-  // collapsed header like the other status notices.
-  const swrTripMhz = swrTrip && swrTrip.frequency && !Number.isNaN(Number(swrTrip.frequency))
-    ? ` at ${(Number(swrTrip.frequency) / 1e6).toFixed(3)} MHz`
-    : '';
   const headerNotice: {
     tone: NoticeTone;
     text: string;
@@ -845,15 +839,7 @@ export default function App() {
     testId?: string;
     action?: NoticeActionSpec;
     onDismiss?: { label: string; onClick: () => void; testId: string };
-  } | null = swrTrip
-    ? {
-        tone: 'red',
-        text: `SWR ${swrTrip.swr.toFixed(2)}:1 exceeded ${swrTrip.threshold.toFixed(1)}:1${swrTripMhz}${swrTrip.mode ? ` ${swrTrip.mode}` : ''}. TX stopped.`,
-        shortText: `SWR ${swrTrip.swr.toFixed(2)}:1, TX stopped`,
-        testId: 'swr-trip-banner',
-        action: { label: 'Clear', onClick: clearSwrTrip, testId: 'swr-trip-clear' },
-      }
-    : connected && status?.radioResponding === false
+  } | null = connected && status?.radioResponding === false
       ? status.serialPortPresent === false
         ? { tone: 'red', text: 'USB serial port missing — plug the DigiRig back in', shortText: 'Serial port missing', testId: 'radio-silent-banner' }
         : { tone: 'red', text: 'Radio not responding — check it is on and the CAT cable is seated', shortText: 'Radio not responding', testId: 'radio-silent-banner' }
@@ -913,140 +899,59 @@ export default function App() {
           !isPhone && "w-full"
         )}
       >
-        {/* Header / Connection */}
-        {isHeaderCollapsed ? (
-          <header className="bg-panel rounded-xl border border-line shadow-2xl py-1 px-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <div className="flex items-center gap-1.5 justify-self-start">
-              <img src="/rcw-r-64.png" className="w-5 h-5 flex-shrink-0" alt="" />
-            </div>
+        {/* Header / Connection: one fixed, small bar. Notices take its middle beside the status bar. */}
+        <header className="bg-panel rounded-xl border border-line shadow-2xl py-1 px-2 grid grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <img src="/rcw-r-64.png" className="w-5 h-5 flex-shrink-0 justify-self-start" alt="RigControl Web" />
+          <div className="min-w-0 w-full flex flex-col items-center gap-0.5">
             {headerNotice ? (
               <div
                 role={headerNotice.tone === 'blue' ? "status" : headerNotice.action ? "alert" : undefined}
                 data-testid={headerNotice.testId}
+                title={headerNotice.text}
                 className={cn(
-                  "min-w-0 flex items-center justify-center gap-2 text-[10px] font-bold px-2 py-0.5 rounded border",
+                  "min-w-0 max-w-full flex items-center justify-center gap-2 text-[10px] font-bold px-2 py-0.5 rounded border",
                   noticeToneClasses[headerNotice.tone]
                 )}
               >
-                <span className="truncate">{headerNotice.shortText}</span>
+                <span className="truncate hidden sm:inline">{headerNotice.text}</span>
+                <span className="truncate sm:hidden">{headerNotice.shortText}</span>
                 {headerNotice.action && (
                   <NoticeAction action={headerNotice.action} tone={headerNotice.tone} compact />
                 )}
                 {headerNotice.onDismiss && <NoticeDismiss dismiss={headerNotice.onDismiss} />}
               </div>
             ) : headerText ? (
-              // Admin-set radio name/location (#136). Only shown when no notice is active; a single
+              // Admin-set radio name/location (#136). Hidden while a notice is active; a single
               // truncated line, never wrapped.
               <div
                 data-testid="header-custom-text"
                 title={headerText}
-                className="min-w-0 px-2 text-center text-[10px] font-bold text-muted"
+                className="min-w-0 max-w-full px-2 text-center text-[10px] font-bold text-muted"
               >
                 <span className="block truncate">{headerText}</span>
               </div>
-            ) : (
-              statusBar
-            )}
-            <div className="flex items-center gap-1 justify-self-end">
-              <HeaderMenu
-                variant="collapsed"
-                uiConnected={uiConnected}
-                onToggleConnect={handleConnect}
-                rigctldRunning={rigctldProcessStatus === "running"}
-                onOpenSettings={() => setIsSettingsOpen(true)}
-                isEditMode={isPhone ? isPhoneEditMode : isCompactEditMode}
-                onToggleEditMode={() => (isPhone ? setIsPhoneEditMode : setIsCompactEditMode)(v => !v)}
-                isFullscreenActive={isFullscreenWakeLockActive}
-                onToggleFullscreen={isPhone ? toggleFullscreenWakeLock : undefined}
-                isWindowFullscreen={isWindowFullscreen}
-                onToggleWindowFullscreen={!isPhone && windowFullscreenAvailable ? toggleWindowFullscreen : undefined}
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                uiScale={uiScaleControls}
-                onLogout={logout}
-                callsign={currentUser?.callsign ?? ''}
-              />
-              <button
-                onClick={() => setHeaderCollapsed(false)}
-                className="p-1 hover:bg-ink/5 rounded text-muted flex-shrink-0"
-                title="Expand header"
-              >
-                <ChevronDown size={14} />
-              </button>
-            </div>
-          </header>
-        ) : (
-          <header className="bg-panel rounded-xl border border-line shadow-2xl py-1.5 px-3 sm:p-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <div className="justify-self-start">
-              <div className="flex sm:hidden items-center gap-2">
-                <span className="text-sm font-bold tracking-tight uppercase text-center">RigControl Web</span>
-              </div>
-              <div className="hidden sm:flex items-center gap-3">
-                <img src="/rcw-r-64.png" className="w-7 h-7 flex-shrink-0" alt="" />
-                <h1 className="text-xl font-bold tracking-tighter uppercase">RigControl Web</h1>
-              </div>
-            </div>
-            {/* Admin-set radio name/location (#136). Notices render in their own bar below the expanded
-                header, so they don't cover this and it stays put (the collapsed header's notice does
-                take this slot, and hides it). The header is a 1fr/auto/1fr grid, so the text is centered
-                on the page rather than between the logo and the menu; the title and menu cells keep their
-                natural width, so it truncates before either. */}
-            <div className="min-w-0 w-full flex flex-col items-center gap-1">
-              {headerText && (
-                <div
-                  data-testid="header-custom-text"
-                  title={headerText}
-                  className="min-w-0 max-w-full px-2 text-center text-xs sm:text-sm font-bold text-muted"
-                >
-                  <span className="block truncate">{headerText}</span>
-                </div>
-              )}
-              {statusBar}
-            </div>
-            <div className="flex items-center gap-2 sm:gap-4 justify-self-end">
-              <HeaderMenu
-                variant="expanded"
-                uiConnected={uiConnected}
-                onToggleConnect={handleConnect}
-                rigctldRunning={rigctldProcessStatus === "running"}
-                onOpenSettings={() => setIsSettingsOpen(true)}
-                isEditMode={isPhone ? isPhoneEditMode : isCompactEditMode}
-                onToggleEditMode={() => (isPhone ? setIsPhoneEditMode : setIsCompactEditMode)(v => !v)}
-                isFullscreenActive={isFullscreenWakeLockActive}
-                onToggleFullscreen={isPhone ? toggleFullscreenWakeLock : undefined}
-                isWindowFullscreen={isWindowFullscreen}
-                onToggleWindowFullscreen={!isPhone && windowFullscreenAvailable ? toggleWindowFullscreen : undefined}
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                uiScale={uiScaleControls}
-                onLogout={logout}
-                callsign={currentUser?.callsign ?? ''}
-              />
-              <button
-                onClick={() => setHeaderCollapsed(true)}
-                className="p-1.5 sm:p-2 bg-app border border-line rounded-lg text-muted hover:text-ink transition-all flex-shrink-0"
-                title="Collapse header"
-              >
-                <ChevronUp size={18} />
-              </button>
-            </div>
-          </header>
-        )}
-
-        {!isHeaderCollapsed && headerNotice && (
-          <div
-            role={headerNotice.tone === 'blue' ? "status" : headerNotice.action ? "alert" : undefined}
-            data-testid={headerNotice.testId}
-            className={cn(
-              "text-xs font-bold px-3 py-2 rounded-xl text-center border flex items-center justify-center gap-3",
-              noticeToneClasses[headerNotice.tone]
-            )}
-          >
-            <span>{headerNotice.text}</span>
-            {headerNotice.action && <NoticeAction action={headerNotice.action} tone={headerNotice.tone} />}
-            {headerNotice.onDismiss && <NoticeDismiss dismiss={headerNotice.onDismiss} />}
+            ) : null}
+            {statusBar}
           </div>
-        )}
+          <div className="justify-self-end">
+              <HeaderControls
+                uiConnected={uiConnected}
+                onToggleConnect={handleConnect}
+                rigctldRunning={rigctldProcessStatus === "running"}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                isEditMode={isPhone ? isPhoneEditMode : isCompactEditMode}
+                onToggleEditMode={() => (isPhone ? setIsPhoneEditMode : setIsCompactEditMode)(v => !v)}
+                isFullscreenActive={isFullscreenWakeLockActive}
+                onToggleFullscreen={isPhone ? toggleFullscreenWakeLock : undefined}
+                isWindowFullscreen={isWindowFullscreen}
+                onToggleWindowFullscreen={!isPhone && windowFullscreenAvailable ? toggleWindowFullscreen : undefined}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onLogout={logout}
+                callsign={currentUser?.callsign ?? ''}
+              />
+          </div>
+        </header>
 
         {rigConnecting && !rigConnecting.auto && !error && !rigConnecting.knownPoweredOff && (
           <div className="bg-blue-500/10 border border-blue-500/30 px-4 py-3 rounded-xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4">
@@ -1129,13 +1034,14 @@ export default function App() {
             setOutboundMuted={setOutboundMuted}
             handleJoinAudio={handleJoinAudio}
             isPhoneMeterCollapsed={isPhoneMeterCollapsed}
+            meterBars={meterBars}
+            setMeterBars={setMeterBars}
             phoneMeterTab={phoneMeterTab}
             history={history}
             setIsPhoneMeterCollapsed={setIsPhoneMeterCollapsed}
             setPhoneMeterTab={setPhoneMeterTab}
             isPhoneQuickControlsCollapsed={isPhoneQuickControlsCollapsed}
             isTuning={isTuning}
-            swrProtection={swrProtection}
             tuneJustFinished={tuneJustFinished}
             attenuatorLevels={attenuatorLevels}
             preampLevels={preampLevels}
@@ -1303,6 +1209,8 @@ export default function App() {
             handleSetBw={handleSetBw}
             bwDisabled={connected && status?.bandwidth === "0"}
             history={history}
+            meterBars={meterBars}
+            setMeterBars={setMeterBars}
             activeMeter={activeMeter}
             isCompactSMeterCollapsed={isCompactSMeterCollapsed}
             setActiveMeter={setActiveMeter}
@@ -1342,7 +1250,6 @@ export default function App() {
             setIsCompactControlsCollapsed={setIsCompactControlsCollapsed}
             setIsCompactRFPowerCollapsed={setIsCompactRFPowerCollapsed}
             isTuning={isTuning}
-            swrProtection={swrProtection}
             tuneJustFinished={tuneJustFinished}
             attenuatorLevels={attenuatorLevels}
             preampLevels={preampLevels}
@@ -1602,6 +1509,10 @@ export default function App() {
               setLocalAudioDevices={setLocalAudioDevices}
               localAudioSettings={localAudioSettings}
               setLocalAudioSettings={setLocalAudioSettings}
+              txMonitor={txMonitor}
+              setTxMonitor={setTxMonitor}
+              txMonitorVolume={txMonitorVolume}
+              setTxMonitorVolume={setTxMonitorVolume}
               inboundVolume={inboundVolume}
               setInboundVolume={setInboundVolume}
               audioContextRef={audioContextRef}
@@ -1630,6 +1541,8 @@ export default function App() {
             />
           </Suspense>
         )}
+
+        <MicLevelMeter levelRef={micLevelRef} muted={outboundMuted} />
 
         {/* Rigctld Settings Modal */}
         {isSettingsOpen && (

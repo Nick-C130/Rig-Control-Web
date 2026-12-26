@@ -9,25 +9,10 @@ import type { RigExtraCapabilities, VfoCaps } from "./rigCaps.ts";
 import type { AgcOffMode, SavedSlots } from "./agcOff.ts";
 import { emptyRigExtraCapabilities } from "./rigCaps.ts";
 
-/** Latched when SWR protection unkeys the rig; blocks all keying until a client clears it. */
-export interface SwrTrip {
-  swr: number;
-  threshold: number;
-  frequency: string;
-  mode: string;
-  at: number;
-}
-
 /** A GitHub release newer than the running version (issue #139). */
 export interface UpdateInfo {
   latestVersion: string;
   url: string;
-}
-
-/** Open for the duration of an app-initiated ATU tune cycle (see server/swrProtection.ts). */
-export interface TuneWindow {
-  startedAt: number;
-  seenPtt: boolean;
 }
 
 export interface HfBandCondition {
@@ -162,14 +147,7 @@ export interface ServerContext {
     straightKey: string;
   };
   rigMaxWatts: number;
-  /** dump_caps lists RFPOWER_METER. */
-  rigHasPowerMeter: boolean;
-  /** The direct G90 power read failed; not retried until the server restarts. */
-  g90PowerReadFailed: boolean;
 
-  // SWR protection (#128): auto-unkey above `threshold`, then latch (`swrTrip`) until cleared.
-  swrProtection: { enabled: boolean; threshold: number };
-  swrTrip: SwrTrip | null;
   /** Issue #130: when true, a non-admin callsign may hold only one session (clientId) at a time. */
   singleSessionPerUser: boolean;
   /** Issue #136: admin-set radio name/location shown in the header for every user (max 50 chars, "" = none). */
@@ -183,9 +161,6 @@ export interface ServerContext {
   updateCheckError: string | null;
   updateCheckTimer: ReturnType<typeof setInterval> | null;
   updateInitialTimer: ReturnType<typeof setTimeout> | null;
-  // Open while an app-initiated ATU tune (`G TUNE`) runs; SWR is intentionally high then.
-  tuneWindow: TuneWindow | null;
-  swrGuardTimer: ReturnType<typeof setTimeout> | null;
   // AGC OFF handling (#140, see server/agcOff.ts). Recomputed from dump_caps on every connect.
   agcOffMode: AgcOffMode;
   /** `Model name:` from dump_caps; part of the saved-slot key. */
@@ -261,6 +236,8 @@ export interface ServerContext {
   /** Consecutive polls in which the radio did not answer (see pollRig). */
   noAnswerCount?: number;
   noAnswerSince?: number;
+  /** Last non-zero passband read, so a stray 0 is not passed on. */
+  lastBandwidth?: { mode: string; value: string };
   /** The link dropped while this app had the rig keyed; send `T 0` as soon as it answers again. */
   unkeyPending?: boolean;
   txTimeoutTimer?: ReturnType<typeof setTimeout> | null;
@@ -303,6 +280,8 @@ export interface ServerContext {
   visibleMeters: string[];
   pollCycleCount: number;
   pollingTimeout: NodeJS.Timeout | null;
+  /** Bumped to end the running fast meter loop. */
+  meterLoopId: number;
   rigCommandQueue: RigCommandEntry[];
   isRigBusy: boolean;
   pendingQuickPolls: Set<string>;
@@ -524,11 +503,7 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
       dahKey: "ControlRight",
       straightKey: "Space",
     },
-    swrProtection: { enabled: false, threshold: 3.0 },
-    swrTrip: null,
     rigMaxWatts: 100,
-    rigHasPowerMeter: false,
-    g90PowerReadFailed: false,
     singleSessionPerUser: false,
     headerText: "",
     updateChecksEnabled: true,
@@ -537,8 +512,6 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     updateCheckError: null,
     updateCheckTimer: null,
     updateInitialTimer: null,
-    tuneWindow: null,
-    swrGuardTimer: null,
     agcOffMode: "plain",
     agcModel: "",
     agcTimeSettable: false,
@@ -615,6 +588,7 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     visibleMeters: ["swr", "alc"],
     pollCycleCount: 0,
     pollingTimeout: null,
+    meterLoopId: 0,
     rigCommandQueue: [],
     isRigBusy: false,
     pendingQuickPolls: new Set(),

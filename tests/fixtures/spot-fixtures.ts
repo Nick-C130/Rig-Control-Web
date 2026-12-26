@@ -52,7 +52,7 @@ export const WWFF_FIXTURE = [{
 export async function routeSpots(page: Page | BrowserContext, opts: { pota?: unknown; sota?: unknown; wwff?: unknown } = {}) {
   await page.route('https://api.pota.app/spot/activator', (route) =>
     route.fulfill({ json: opts.pota ?? POTA_FIXTURE }));
-  await page.route('https://api2.sota.org.uk/api/spots/-1/all', (route) =>
+  await page.route('**/api/spots/sota', (route) =>
     route.fulfill({ json: opts.sota ?? SOTA_FIXTURE }));
   await page.route('https://spots.wwff.co/static/spots.json', (route) =>
     route.fulfill({ json: opts.wwff ?? WWFF_FIXTURE }));

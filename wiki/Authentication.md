@@ -40,7 +40,7 @@ Both roles have identical access to the radio controls, audio, and spots feature
 
 ## Logging Out
 
-Open the header **menu** (☰) and choose **Sign out**. Your JWT token is removed from `localStorage` and the login screen appears immediately.
+Press the **Sign out** button in the top bar. Your JWT token is removed from `localStorage` and the login screen appears immediately.
 
 ---
 
@@ -118,7 +118,7 @@ The Danger Zone's **Change Server Port** moves the HTTPS server off the default 
 
 ### Header Text
 
-Shows a short line of text (up to 50 characters, for example the radio name and location) in the middle of the app header for **every** user. Type it in the **Header Text** section and click **Apply**; leave it empty to remove it. It stays on one line and is cut off with an ellipsis if it does not fit. In the collapsed header a status notice (such as an SWR trip or a powered-down radio) temporarily takes its place, and the text returns when the notice clears. Control and invisible characters are stripped.
+Shows a short line of text (up to 50 characters, for example the radio name and location) in the middle of the app header for **every** user. Type it in the **Header Text** section and click **Apply**; leave it empty to remove it. It stays on one line and is cut off with an ellipsis if it does not fit. In the collapsed header a status notice (such as a powered-down radio) temporarily takes its place, and the text returns when the notice clears. Control and invisible characters are stripped.
 
 ### Factory Reset
 

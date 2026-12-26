@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
+import { formatExtendedCommand, normalizeVfoName, parseDumpCapsIntoContext, parseExtendedResponse, readFastMeter, readSMeter, readTxMeters, resetRigState, sendToRig } from './rigComm.ts';
 import { createInitialContext } from './context.ts';
 
 describe('normalizeVfoName', () => {
@@ -455,7 +455,6 @@ describe('socket handlers for #140', () => {
     await handlers.get('vfo-op')!('TUNE');
     expect(emitted).toContainEqual(['rig-op-error', 'Failed to execute VFO operation: TUNE']);
     expect(emitted.some(([ev]) => ev === 'rig-error')).toBe(false);
-    expect(ctx.tuneWindow).toBeNull();
   });
 
   it('reports refused VFO and split changes as operation errors', async () => {
@@ -637,5 +636,47 @@ describe('readTxMeters', () => {
       return '0.5';
     }, { ...previous, swr: '1.8' });
     expect(meters).toEqual({ alc: '0.5', powerMeter: '0.5', swr: '1.8' });
+  });
+});
+
+describe('readSMeter', () => {
+  const replies = (...values: string[]) => async () => values.shift()!;
+
+  it('drops a one-off spike above S9', async () => {
+    expect(await readSMeter(replies('60', '-30'), -30)).toBe('-30');
+  });
+
+  it('keeps a strong signal that a second read confirms', async () => {
+    expect(await readSMeter(replies('40', '40'), -30)).toBe('40');
+  });
+
+  it('reads once for an ordinary change and keeps the last value on failure', async () => {
+    expect(await readSMeter(replies('-12'), -30)).toBe('-12');
+    expect(await readSMeter(async () => { throw 'RPRT -5'; }, -30)).toBe('-30');
+  });
+});
+
+describe('readSMeter on a G90', () => {
+  it('matches the readings taken beside the radio', async () => {
+    const at = (raw: string) => readSMeter(async (cmd) => (cmd === 'l RAWSTR' ? raw : 'x'), -30, true);
+    expect(await at('30')).toBe('-54'); // S0
+    expect(await at('105')).toBe('-36'); // S3
+  });
+
+  it('drops the 242 the radio mixes in with real readings', async () => {
+    expect(await readSMeter(async () => '242', -30, true)).toBe('-30');
+  });
+});
+
+describe('readFastMeter', () => {
+  const rig = async (cmd: string) => (cmd === 'l SWR' ? '1.5' : cmd === 'l RAWSTR' ? '105' : '-12');
+
+  it('reads the S meter on receive and SWR on transmit', async () => {
+    expect(await readFastMeter(rig, { ptt: false }, true)).toEqual({ smeter: -36 });
+    expect(await readFastMeter(rig, { ptt: true }, true)).toEqual({ swr: 1.5 });
+  });
+
+  it('gives nothing when the rig refuses SWR', async () => {
+    expect(await readFastMeter(async () => { throw 'RPRT -11'; }, { ptt: true }, false)).toBeNull();
   });
 });

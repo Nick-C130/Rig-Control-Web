@@ -19,7 +19,9 @@ import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
 import { registerAutodetectHandlers } from "./server/autodetect.ts";
 import { registerHidrawHandlers } from "./server/hidraw.ts";
+import { registerInputLevelHandlers } from "./server/inputLevel.ts";
 import { registerSolarHandlers, pushSolarData } from "./server/solar.ts";
+import { registerSotaSpots } from "./server/sotaSpots.ts";
 import { startSpectrumListener, stopSpectrumListener } from "./server/spectrum.ts";
 import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
@@ -220,10 +222,8 @@ export async function startServer(appPath?: string, userDataPath?: string) {
         ? { open: true, port: ctx.cwSettings.keyerPort }
         : { open: false, port: ctx.cwSettings.keyerPort },
       spectrumSettings: ctx.spectrumSettings,
-      swrProtection: ctx.swrProtection,
       headerText: ctx.headerText,
     });
-    if (ctx.swrTrip) socket.emit("swr-trip", ctx.swrTrip);
     socket.emit("spectrum-supported", ctx.spectrumSupported);
     socket.emit("yaesu-scope-status", { running: ctx.yaesuScopeRunning, error: ctx.yaesuScopeError });
     socket.emit("iq-scope-status", { running: ctx.iqScopeRunning, error: ctx.iqScopeError });
@@ -298,6 +298,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerSerialHandlers(socket);
     registerAutodetectHandlers(socket, ctx);
     registerHidrawHandlers(socket);
+    registerInputLevelHandlers(socket, ctx);
     registerSolarHandlers(socket, ctx);
     registerPskHandlers(socket);
     pushSolarData(socket, ctx);
@@ -460,6 +461,9 @@ export async function startServer(appPath?: string, userDataPath?: string) {
       releaseSocketResources(socket.id, clientId, true);
     });
   });
+
+  // Before static serving, whose catch-all would swallow it.
+  registerSotaSpots(app, appVersion);
 
   // Dev / production static serving
   if (process.env.NODE_ENV !== "production" && !process.versions.electron) {

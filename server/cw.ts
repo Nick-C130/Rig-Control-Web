@@ -80,8 +80,6 @@ const setCwKeyingActive = (ctx: ServerContext, active: boolean) => {
 };
 
 export function cwSetKey(ctx: ServerContext, active: boolean): void {
-  // SWR protection tripped (#128): never key until a client clears it. Releasing is always allowed.
-  if (active && ctx.swrTrip) return;
   if (ctx.cwKeyIsDown === active) return;
   ctx.cwKeyIsDown = active;
   if (active) {
@@ -119,8 +117,7 @@ export function stopCwTick(ctx: ServerContext): void {
 }
 
 /**
- * Releases the CW key and drops the active keying session, as a client disconnect does. Used by
- * SWR protection so a trip also ends an in-progress CW transmission.
+ * Releases the CW key and drops the active keying session, as a client disconnect does.
  */
 export function cwAbortKeying(ctx: ServerContext): void {
   stopCwTick(ctx);
@@ -335,7 +332,6 @@ const CW_RIG_MODES = new Set(["CW", "CWR", "CW-R"]);
 
 /** Why CW text can't be sent right now, or null when it can. */
 export function cwTextRefusal(ctx: ServerContext): string | null {
-  if (ctx.swrTrip) return "TX blocked: SWR protection tripped. Clear the alert to transmit.";
   if (!ctx.isConnected || ctx.lastStatus.powerState === "off") return "Radio is not connected.";
   if (!ctx.cwSettings.enabled) return "Turn on the CW keyer first (Settings, CW tab).";
   if (ctx.cwSettings.keyingMethod !== "rigctld-ptt" && (!ctx.cwKeyerProcess || ctx.cwKeyerProcess.killed)) {
@@ -349,7 +345,7 @@ export function cwTextRefusal(ctx: ServerContext): string | null {
 function endCwText(ctx: ServerContext, job: { socketId: string }): void {
   if (ctx.cwTextJob !== job) return;
   ctx.cwTextJob = null;
-  // Only release a key this job still owns: a disconnect, SWR trip or watchdog has already let go.
+  // Only release a key this job still owns: a disconnect or watchdog has already let go.
   if (ctx.activeCwClientId === job.socketId) {
     cwSetKey(ctx, false);
     ctx.activeCwClientId = null;
@@ -403,7 +399,6 @@ export function registerCwHandlers(socket: Socket, ctx: ServerContext): void {
     if (anyActive && ctx.cwTextJob?.socketId === socket.id) stopCwText(ctx);
 
     if (anyActive) {
-      if (ctx.swrTrip) return;
       if (ctx.cwKeyLockedOut) return;
       if (ctx.activeCwClientId && ctx.activeCwClientId !== socket.id) return;
       if (!ctx.activeCwClientId) {

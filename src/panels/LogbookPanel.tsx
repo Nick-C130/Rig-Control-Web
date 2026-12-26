@@ -7,7 +7,7 @@ import type { RigStatus } from "../types";
 import PanelChrome from "../components/PanelChrome";
 import ContactMap from "../components/ContactMap";
 import { useParkLocation } from "../hooks/useParkLocation";
-import { placeContact, type PlacedContact } from "../utils/contactMap";
+import { placeContact } from "../utils/contactMap";
 import { gridToLatLon } from "../utils/propagation";
 import { useLogbook, type LogState, type LoggedQso, type LogReply } from "../hooks/useLogbook";
 import {
@@ -476,14 +476,22 @@ export default function LogbookPanel({ socket, status, connected }: {
     const session = (allQsos ?? []).filter(
       (q) => utcDay(q.time) === utcToday && (!park || parseParks(q.myPark).includes(park)) && q.id !== editing,
     );
-    const placed = session.map((q) => placeContact(q.call, q.grid));
+    const placed = session.map((q) => {
+      const at = placeContact(q.call, q.grid);
+      return at && { ...at, rstSent: q.rstSent, rstRcvd: q.rstRcvd };
+    });
     return {
-      contacts: placed.filter((c): c is PlacedContact => c !== null),
+      contacts: placed.filter((c) => c !== null),
       missing: placed.filter((c) => c === null).length,
     };
   }, [allQsos, park, utcToday, editing]);
   const entering = call.length >= 3 || (!!call && !!grid);
-  const focus = useMemo(() => (entering ? placeContact(call, grid) : null), [entering, call, grid]);
+  const focusSent = draft.rstSent ?? defaultRst(logMode);
+  const focusRcvd = draft.rstRcvd ?? defaultRst(logMode);
+  const focus = useMemo(() => {
+    const at = entering ? placeContact(call, grid) : null;
+    return at && { ...at, rstSent: focusSent, rstRcvd: focusRcvd };
+  }, [entering, call, grid, focusSent, focusRcvd]);
   const [showMap, setShowMap] = useState(() => localStorage.getItem("log-map") !== "off");
   const toggleMap = () => {
     localStorage.setItem("log-map", showMap ? "off" : "on");
@@ -581,7 +589,7 @@ export default function LogbookPanel({ socket, status, connected }: {
                   {confirmForget ? "Remove?" : "Remove"}
                 </button>
               ) : (
-                <button type="button" className={button} data-testid="log-location-new" onClick={() => setLocationName("")}>
+                <button type="button" className={button} data-testid="log-location-new" aria-label="Save as new location" onClick={() => setLocationName("")}>
                   Save
                 </button>
               )}
@@ -598,7 +606,7 @@ export default function LogbookPanel({ socket, status, connected }: {
                   onChange={(e) => setLocationName(e.target.value)}
                 />
               </Field>
-              <button type="submit" className={button} data-testid="log-location-save">Save</button>
+              <button type="submit" className={button} data-testid="log-location-save" aria-label="Save location">Save</button>
               <button type="button" className={button} onClick={() => setLocationName(null)}>Cancel</button>
             </form>
           )}

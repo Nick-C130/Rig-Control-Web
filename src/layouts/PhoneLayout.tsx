@@ -13,7 +13,6 @@ import type {
   RfLevelCapabilities,
   ConsoleLog,
   SpectrumData,
-  SwrProtectionSettings,
   SpectrumSettings,
 } from "../types";
 import type { GridItem, GridLayoutCallbacks, PanelType, ViewLayout } from "../types/layout";
@@ -41,7 +40,6 @@ const SpotSettingsModal = lazy(() => import("../modals/SpotSettingsModal"));
 const ComboSpotSettingsModal = lazy(() => import("../modals/ComboSpotSettingsModal"));
 const DxSpotSettingsModal = lazy(() => import("../modals/DxSpotSettingsModal"));
 import ControlsPanel from "../panels/ControlsPanel";
-import SwrProtectionControl from "../components/SwrProtectionControl";
 import PanelItemsSettings from "../components/PanelItemsSettings";
 import type { ItemPrefs } from "../hooks/useItemPrefs";
 import TabbedMeterPanel, {
@@ -113,6 +111,8 @@ export interface PhoneLayoutProps {
 
   // Meters
   isPhoneMeterCollapsed: boolean;
+  meterBars: boolean;
+  setMeterBars: (bars: boolean) => void;
   phoneMeterTab: "signal" | "swr" | "alc";
   history: any[];
   setIsPhoneMeterCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
@@ -123,7 +123,6 @@ export interface PhoneLayoutProps {
   // Quick controls
   isPhoneQuickControlsCollapsed: boolean;
   isTuning: boolean;
-  swrProtection: SwrProtectionSettings;
   tuneJustFinished: boolean;
   attenuatorLevels: string[];
   preampLevels: string[];
@@ -356,13 +355,14 @@ function PhoneLayout({
   setOutboundMuted,
   handleJoinAudio,
   isPhoneMeterCollapsed,
+  meterBars,
+  setMeterBars,
   phoneMeterTab,
   history,
   setIsPhoneMeterCollapsed,
   setPhoneMeterTab,
   isPhoneQuickControlsCollapsed,
   isTuning,
-  swrProtection,
   tuneJustFinished,
   attenuatorLevels,
   preampLevels,
@@ -665,6 +665,8 @@ function PhoneLayout({
                 status={status}
                 meterTab={phoneMeterTab}
                 setMeterTab={setPhoneMeterTab}
+                bars={meterBars}
+                onToggleBars={() => setMeterBars(!meterBars)}
               />
             }
             bodyClassName="p-3"
@@ -674,6 +676,8 @@ function PhoneLayout({
               status={status}
               history={history}
               meterTab={phoneMeterTab}
+              bars={meterBars}
+              hiddenMeters={rigExtraCapabilities.hiddenMeters}
             />
           </PanelChrome>
         );
@@ -685,7 +689,6 @@ function PhoneLayout({
             icon={<Zap size={12} />}
             headerActions={
               <>
-                <SwrProtectionControl socket={socket} settings={swrProtection} />
                 <PanelItemsSettings variant="phone" caps={rigExtraCapabilities} controlsPrefs={controlsPrefs} rfLevelsPrefs={rfLevelsPrefs} />
               </>
             }

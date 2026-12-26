@@ -13,7 +13,6 @@ import type {
   RfLevelCapabilities,
   ConsoleLog,
   SpectrumData,
-  SwrProtectionSettings,
 } from "../types";
 import type { GridItem, GridLayoutCallbacks, PanelType, ViewLayout } from "../types/layout";
 import { PANEL_LABELS } from "../types/layout";
@@ -28,8 +27,7 @@ import EditToolbar from "../components/EditToolbar";
 import PanelPicker from "../components/PanelPicker";
 import CommandConsolePanel from "../panels/CommandConsolePanel";
 import RfLevelsPanel from "../panels/RfLevelsPanel";
-import { MeterHistoryChart } from "../panels/TabbedMeterPanel";
-import SwrProtectionControl from "../components/SwrProtectionControl";
+import { MeterHistoryChart, MeterBars, MeterStyleButton } from "../panels/TabbedMeterPanel";
 import PanelItemsSettings from "../components/PanelItemsSettings";
 import type { ItemPrefs } from "../hooks/useItemPrefs";
 import VfoPanel, { VfoCollapsedHeader } from "../panels/VfoPanel";
@@ -114,6 +112,8 @@ export interface CompactLayoutProps {
 
   // Meters
   history: any[];
+  meterBars: boolean;
+  setMeterBars: (bars: boolean) => void;
   activeMeter: "signal" | "swr" | "alc" | "vdd";
   isCompactSMeterCollapsed: boolean;
   setActiveMeter: React.Dispatch<
@@ -167,7 +167,6 @@ export interface CompactLayoutProps {
   setIsCompactControlsCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   setIsCompactRFPowerCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
   isTuning: boolean;
-  swrProtection: SwrProtectionSettings;
   tuneJustFinished: boolean;
   attenuatorLevels: string[];
   preampLevels: string[];
@@ -328,6 +327,8 @@ function CompactLayout({
   handleSetMode,
   handleSetBw,
   history,
+  meterBars,
+  setMeterBars,
   activeMeter,
   isCompactSMeterCollapsed,
   setActiveMeter,
@@ -367,7 +368,6 @@ function CompactLayout({
   setIsCompactControlsCollapsed,
   setIsCompactRFPowerCollapsed,
   isTuning,
-  swrProtection,
   tuneJustFinished,
   attenuatorLevels,
   preampLevels,
@@ -575,7 +575,8 @@ function CompactLayout({
             customHeaderContent={
               <div className="flex items-center justify-between w-full">
                 <div className="flex gap-1">
-                  {(['signal', 'swr', 'alc', 'vdd'] as const).map((m) => (
+                  <MeterStyleButton bars={meterBars} onToggle={() => setMeterBars(!meterBars)} />
+                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).map((m) => (
                     <button
                       key={m}
                       onClick={() => setActiveMeter(m)}
@@ -591,7 +592,7 @@ function CompactLayout({
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-1.5" data-testid="meter-readout-summary">
+                <div className={cn("items-center gap-1.5", meterBars && !isCompactSMeterCollapsed ? "hidden" : "flex")} data-testid="meter-readout-summary">
                   <span className={cn("text-[0.625rem] font-mono font-bold", status.ptt ? "text-red-500" : "text-emerald-500")}>
                     {status.ptt
                       ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
@@ -616,9 +617,13 @@ function CompactLayout({
             bodyClassName="p-2"
             headerSize="sm"
           >
-            <div className="h-[120px]" data-testid="meter-chart">
-              <MeterHistoryChart status={status} history={history} meterTab={activeMeter} dense />
-            </div>
+            {meterBars ? (
+              <MeterBars status={status} hidden={rigExtraCapabilities.hiddenMeters} />
+            ) : (
+              <div className="h-[120px]" data-testid="meter-chart">
+                <MeterHistoryChart status={status} history={history} meterTab={activeMeter} dense />
+              </div>
+            )}
           </PanelChrome>
         );
 
@@ -694,7 +699,6 @@ function CompactLayout({
             icon={<Zap size={12} />}
             headerActions={
               <>
-                <SwrProtectionControl socket={socket} settings={swrProtection} dense />
                 <PanelItemsSettings variant="compact" caps={rigExtraCapabilities} controlsPrefs={controlsPrefs} />
               </>
             }
@@ -1084,13 +1088,13 @@ function CompactLayout({
     status, connected, availableModes, socket, vfoSupported, splitSupported, vfoReadable,
     isPhoneVFOCollapsed,
     vfoStep, inputVfoA, inputVfoB, localMode,
-    history, activeMeter, isCompactSMeterCollapsed,
+    history, activeMeter, meterBars, isCompactSMeterCollapsed,
     cwDecodedText, cwStats, cwScrollContainerRef,
     ft8Decodes, ft8Depth, ft8ScrollContainerRef, isFt8DecodeCollapsed,
     videoStatus, isVideoCollapsed, isElectronSource, videoError,
     audioStatus, localAudioReady, inboundMuted, outboundMuted, audioSettings, audioWasRestarted,
     isCompactControlsCollapsed, isCompactRFPowerCollapsed,
-    isTuning, swrProtection, tuneJustFinished, attenuatorLevels, preampLevels, agcLevels,
+    isTuning, tuneJustFinished, attenuatorLevels, preampLevels, agcLevels,
     nbCapabilities, nrCapabilities, anfCapabilities,
     rigExtraCapabilities, controlsPrefs.overrides, rfLevelsPrefs.overrides, handleSetLevel,
     localRFPower, rfPowerCapabilities, rfLevelCapabilities, localRFLevel, localNRLevel, localNBLevel,

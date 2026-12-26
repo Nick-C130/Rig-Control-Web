@@ -83,7 +83,7 @@ test.describe('CW keyer against a real rigctld Dummy backend', () => {
     // Move focus off any element useCWKeyer.ts's isTypingTarget guard would
     // ignore (INPUT/TEXTAREA/SELECT/contentEditable) — the frequency input
     // and mode/bandwidth selects are all on this page.
-    await page.getByRole('heading', { name: 'RigControl Web' }).click();
+    await page.getByRole('img', { name: 'RigControl Web' }).click();
 
     const input = page.getByTestId('console-command-input');
     const send = page.getByTestId('console-send-button');

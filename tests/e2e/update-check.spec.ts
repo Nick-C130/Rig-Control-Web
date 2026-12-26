@@ -56,11 +56,6 @@ test.describe.serial('Automatic update check (#139)', () => {
       await expect(notice).toContainText('99.0.0');
       await expect(page.getByTestId('update-notice-link')).toHaveAttribute('href', /releases\/tag\/v99\.0\.0$/);
 
-      // The collapsed header shows it too.
-      await page.getByTitle('Collapse header').click();
-      await expect(page.getByTestId('update-notice')).toContainText('Update v99.0.0 available');
-      await page.getByTitle('Expand header').click();
-
       await page.getByTestId('update-notice-dismiss').click();
       await expect(notice).toHaveCount(0);
 

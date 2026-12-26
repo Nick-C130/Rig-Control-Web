@@ -26,8 +26,11 @@ test.describe('Header custom text (#136)', () => {
   }
 
   async function clearHeaderText(page: Page) {
+    const shown = await page.getByTestId('header-custom-text').count() > 0;
     await openAdminTab(page);
     const clear = page.getByTestId('admin-header-text-clear');
+    // The button stays disabled until the tab has received the current text.
+    if (shown) await expect(clear).toBeEnabled();
     if (await clear.isEnabled()) await clear.click();
     await closeSettings(page);
   }
@@ -46,11 +49,6 @@ test.describe('Header custom text (#136)', () => {
 
       await page.reload();
       await expect(page.getByTestId('header-custom-text')).toHaveText(text);
-
-      // The collapsed header shows it too.
-      await page.getByTitle('Collapse header').click();
-      await expect(page.getByTestId('header-custom-text')).toHaveText(text);
-      await page.getByTitle('Expand header').click();
 
       await clearHeaderText(page);
       await expect(page.getByTestId('header-custom-text')).toHaveCount(0);
@@ -92,11 +90,6 @@ test.describe('Header custom text (#136)', () => {
       await expect(page.getByTestId('header-custom-text')).toBeVisible();
       // The logo cluster is much wider than the menu cluster, so a flex-1 slot between them sits well off-center.
       expect(Math.abs(await centerOffset())).toBeLessThan(1.5);
-
-      await page.getByTitle('Collapse header').click();
-      await expect(page.getByTestId('header-custom-text')).toBeVisible();
-      expect(Math.abs(await centerOffset())).toBeLessThan(1.5);
-      await page.getByTitle('Expand header').click();
     } finally {
       await clearHeaderText(page);
     }
@@ -131,7 +124,7 @@ test.describe('Header custom text (#136)', () => {
     test.beforeAll(async () => { dummy = await startDummyRigctld(REPO_ROOT); });
     test.afterAll(async () => { await dummy.stop(); });
 
-    test('yields only where a notice takes its slot (collapsed header), not the bar below the expanded one', async ({ page }) => {
+    test('yields its slot to a notice', async ({ page }) => {
       await page.goto('/');
       const keyerToggle = () =>
         page.getByText('Enable CW Keyer', { exact: true }).locator('xpath=../..').locator('button');
@@ -160,14 +153,9 @@ test.describe('Header custom text (#136)', () => {
         await keyerToggle().click();
         await closeSettings(page);
         await expect(notice.first()).toBeVisible();
-        // Expanded: the notice has its own bar below the header, so it doesn't cover the text.
-        await expect(page.getByTestId('header-custom-text')).toHaveText('Shack radio');
-
-        // Collapsed: the notice's short text takes the same slot, so the custom text steps aside.
-        await page.getByTitle('Collapse header').click();
-        await expect(page.getByText('Not in CW mode')).toBeVisible();
+        // The notice takes the text's slot; the status bar stays beside it.
         await expect(page.getByTestId('header-custom-text')).toHaveCount(0);
-        await page.getByTitle('Expand header').click();
+        await expect(page.getByTestId('status-bar')).toBeVisible();
 
         // Condition clears (keyer off), and the text is still/again there.
         await openSettings(page);

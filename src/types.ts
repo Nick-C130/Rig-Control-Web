@@ -17,6 +17,8 @@ export interface PotaSpot {
 }
 
 export interface SotaSpot {
+  latitude?: number;
+  longitude?: number;
   id: number;
   activatorCallsign: string;
   frequency: string;
@@ -48,20 +50,6 @@ export interface DxSpot {
   dxCall: string;
   frequency: number; // kHz
   comment: string;
-}
-
-export interface SwrProtectionSettings {
-  enabled: boolean;
-  threshold: number;
-}
-
-/** Latched server-side when SWR protection unkeys the rig; blocks TX until cleared. */
-export interface SwrTrip {
-  swr: number;
-  threshold: number;
-  frequency: string;
-  mode: string;
-  at: number;
 }
 
 export interface RigStatus {
@@ -193,6 +181,8 @@ export interface RigExtraCapabilities {
   levels: Record<string, CapabilityRange>;
   /** CTCSS tones in tenths of Hz (1000 = 100.0 Hz). */
   ctcssTones: number[];
+  /** Meter bars to hide because the radio gives no reading for them. */
+  hiddenMeters?: string[];
 }
 
 export interface RfPowerCapabilities {

@@ -41,6 +41,13 @@ test('logs a QSO and exports it for POTA', async ({ page, context }) => {
   // Their park places them, and the map zooms to that one path while they are being entered.
   await expect(page.getByTestId('log-their-grid')).toHaveValue('PF95OW');
   await expect(page.getByTestId('map-caption')).toContainText(/VK3XYZ: \d+ km/);
+  // Reports style the map as they are typed: sent on the path, received on the ring.
+  await page.getByTestId('log-rst-sent').fill('31');
+  await page.getByTestId('log-rst-rcvd').fill('59+40');
+  await expect(page.getByTestId('map-path')).toHaveAttribute('stroke', 'hsl(0, 85%, 55%)');
+  await expect(page.getByTestId('map-path')).toHaveAttribute('stroke-dasharray', '9 4');
+  await expect(page.getByTestId('map-ring')).toHaveAttribute('stroke', 'hsl(240, 85%, 55%)');
+  await page.getByTestId('contact-map').screenshot({ path: '/tmp/map.png' });
   await page.getByTestId('log-call').press('Enter');
 
   await expect(page.getByTestId('log-row')).toHaveCount(1);
@@ -49,7 +56,6 @@ test('logs a QSO and exports it for POTA', async ({ page, context }) => {
   await expect(page.getByTestId('log-sync')).toHaveText('Local only');
   await expect(page.getByTestId('map-contact')).toHaveCount(1);
   await expect(page.getByTestId('map-caption')).toContainText('1 contact mapped');
-  await page.getByTestId('contact-map').screenshot({ path: '/tmp/map.png' });
   await page.screenshot({ path: '/tmp/logbook.png' });
 
   await page.getByTestId('log-freq').fill('14.285');

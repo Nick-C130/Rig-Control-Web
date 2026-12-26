@@ -200,22 +200,8 @@ describe('isValidKeyerPort', () => {
   });
 });
 
-describe('SWR protection lockout (#128)', () => {
+describe('cwAbortKeying', () => {
   afterEach(() => { vi.useRealTimers(); });
-
-  it('cwSetKey refuses to key down while an SWR trip is latched, but still releases', () => {
-    vi.useFakeTimers();
-    const sendToRig = vi.fn().mockResolvedValue('');
-    const ctx = makeCtx({ sendToRig, swrTrip: { swr: 4, threshold: 3, frequency: '14074000', mode: 'USB', at: 0 } });
-    cwSetKey(ctx as any, true);
-    expect(ctx.cwKeyIsDown).toBe(false);
-    expect(sendToRig).not.toHaveBeenCalled();
-
-    ctx.cwKeyIsDown = true;
-    cwSetKey(ctx as any, false);
-    expect(ctx.cwKeyIsDown).toBe(false);
-    expect(sendToRig).toHaveBeenCalledWith('T 0', false, true, true);
-  });
 
   it('cwAbortKeying releases the key and drops the keying session', () => {
     vi.useFakeTimers();

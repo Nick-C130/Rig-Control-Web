@@ -29,6 +29,7 @@ export const CONTROL_BUTTONS: ControlButtonDef[] = [
   { key: "power", label: "Power", group: "Other", builtin: true, defaultPhone: true },
   { key: "ptt", label: "PTT", group: "Transmit", builtin: true, defaultPhone: false },
   { key: "tune", label: "Tune", group: "Transmit", builtin: true, defaultPhone: true },
+  { key: "atu", label: "ATU on/off", group: "Transmit", builtin: true, defaultPhone: true },
   { key: "atten", label: "Attenuator", group: "Receive", builtin: true, defaultPhone: true },
   { key: "preamp", label: "Preamp", group: "Receive", builtin: true, defaultPhone: true },
   { key: "nb", label: "NB (noise blanker)", group: "Receive", builtin: true, defaultPhone: true },
@@ -56,8 +57,8 @@ export const CONTROL_BUTTONS: ControlButtonDef[] = [
  */
 const NEW_BUTTON_ORDER = ["vox", "proc", "mon", "fbkin", "nb2", "mn", "apf", "lock", "rit", "xit", "tone", "tsql"];
 export const BUTTON_ORDER: Record<PanelVariant, string[]> = {
-  compact: ["power", "ptt", "tune", "atten", "preamp", "nb", "anf", "agc", "nr", ...NEW_BUTTON_ORDER],
-  phone: ["power", "ptt", "tune", "atten", "preamp", "nb", "agc", "anf", "nr", ...NEW_BUTTON_ORDER],
+  compact: ["power", "ptt", "tune", "atu", "atten", "preamp", "nb", "anf", "agc", "nr", ...NEW_BUTTON_ORDER],
+  phone: ["power", "ptt", "tune", "atu", "atten", "preamp", "nb", "agc", "anf", "nr", ...NEW_BUTTON_ORDER],
 };
 
 export type LevelKind = "level" | "offset" | "tone";

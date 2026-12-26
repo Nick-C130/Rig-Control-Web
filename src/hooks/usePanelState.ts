@@ -9,6 +9,9 @@ export function usePanelState(callsign = "") {
   const [phoneMeterTab, setPhoneMeterTab] = useState<'signal' | 'swr' | 'alc'>('signal');
   const [activeMeter, setActiveMeter] = useState<'signal' | 'swr' | 'alc' | 'vdd'>('signal');
 
+  // Meters shown as bar graphs instead of line graphs, shared by both layouts.
+  const [meterBars, setMeterBars] = usePersistedCollapsed(ns, "meter-bars", null, false, callsign);
+
   // Which Controls buttons / RF Levels sliders are shown (#134). Separate per layout, like collapse state.
   const compactControlsPrefs = useItemPrefs(ns, "compact-controls-items", callsign);
   const phoneControlsPrefs = useItemPrefs(ns, "phone-controls-items", callsign);
@@ -58,13 +61,11 @@ export function usePanelState(callsign = "") {
   const [isPhoneMeterCollapsed, setIsPhoneMeterCollapsed] = usePersistedCollapsed(ns, "phone-meter-collapsed", null, true, callsign);
   const [isPhoneQuickControlsCollapsed, setIsPhoneQuickControlsCollapsed] = usePersistedCollapsed(ns, "phone-quickcontrols-collapsed", null, true, callsign);
 
-  const [isCompactHeaderCollapsed, setIsCompactHeaderCollapsed] = usePersistedCollapsed(ns, "compact-header-collapsed", null, false, callsign);
-  const [isPhoneHeaderCollapsed, setIsPhoneHeaderCollapsed] = usePersistedCollapsed(ns, "phone-header-collapsed", null, false, callsign);
-
   return {
     showSetupModal, setShowSetupModal,
     phoneMeterTab, setPhoneMeterTab,
     activeMeter, setActiveMeter,
+    meterBars, setMeterBars,
     compactControlsPrefs, phoneControlsPrefs,
     compactRfLevelsPrefs, phoneRfLevelsPrefs,
     isCompactVFOCollapsed, setIsCompactVFOCollapsed,
@@ -96,7 +97,5 @@ export function usePanelState(callsign = "") {
     isCompactRFPowerCollapsed, setIsCompactRFPowerCollapsed,
     isPhoneMeterCollapsed, setIsPhoneMeterCollapsed,
     isPhoneQuickControlsCollapsed, setIsPhoneQuickControlsCollapsed,
-    isCompactHeaderCollapsed, setIsCompactHeaderCollapsed,
-    isPhoneHeaderCollapsed, setIsPhoneHeaderCollapsed,
   };
 }

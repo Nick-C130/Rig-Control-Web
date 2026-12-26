@@ -2,7 +2,9 @@ import { useState, useEffect, useRef, useCallback, type MutableRefObject } from 
 import { Socket } from "socket.io-client";
 import type { GGMorseDecoder } from "../ggmorseDecoder";
 import type { Ft8Decoder } from "../ft8Decoder";
+import { micLevel } from "../components/MicLevelMeter";
 import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevices } from "../utils";
+import { txMonitorGain } from "../utils/txMonitor";
 
 let audioVerbose = false;
 let wsjtxAudioVerbose = false;
@@ -46,6 +48,13 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   });
   const [outboundMuted, setOutboundMuted] = useState(true);
   const [localAudioReady, setLocalAudioReady] = useState(false);
+  // Hearing your own mic on headphones. Deliberately not saved, and switched off again whenever
+  // the sound devices change: unplugged headphones would put it on the speakers, next to the mic.
+  const [txMonitor, setTxMonitor] = useState(false);
+  const [txMonitorVolume, setTxMonitorVolume] = useState(0.5);
+  const [monitorPtt, setMonitorPtt] = useState(false);
+  const monitorGainRef = useRef<GainNode | null>(null);
+  const monitorLevelRef = useRef(0);
   const [audioWasRestarted, setAudioWasRestarted] = useState(false);
   const [isBackendEngineCollapsed, setIsBackendEngineCollapsed] = useState(false);
   // Set once the user manually re-expands the Backend Audio Engine section
@@ -63,6 +72,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const opusDecoderRef = useRef<any>(null);
   const opusEncoderRef = useRef<any>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
+  /** Level of the last captured mic frame (0..1), or null while not capturing. */
+  const micLevelRef = useRef<number | null>(null);
   const wsjtxStreamDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const wsjtxAudioRef = useRef<HTMLAudioElement | null>(null);
   const socketRef = useRef(socket);
@@ -128,6 +139,33 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       return next;
     });
   }, []);
+
+  monitorLevelRef.current = txMonitorGain({ enabled: txMonitor, ptt: monitorPtt, micMuted: outboundMuted, volume: txMonitorVolume });
+  useEffect(() => {
+    if (monitorGainRef.current) monitorGainRef.current.gain.value = monitorLevelRef.current;
+  }, [txMonitor, monitorPtt, outboundMuted, txMonitorVolume]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onStatus = (status: { ptt?: boolean }) => setMonitorPtt(!!status?.ptt);
+    const onDisconnect = () => setMonitorPtt(false);
+    socket.on("rig-status", onStatus);
+    socket.on("rig-disconnected", onDisconnect);
+    socket.on("disconnect", onDisconnect);
+    return () => {
+      socket.off("rig-status", onStatus);
+      socket.off("rig-disconnected", onDisconnect);
+      socket.off("disconnect", onDisconnect);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    const off = () => setTxMonitor(false);
+    navigator.mediaDevices?.addEventListener("devicechange", off);
+    return () => navigator.mediaDevices?.removeEventListener("devicechange", off);
+  }, []);
+
+  useEffect(() => { setTxMonitor(false); }, [localAudioSettings.outputDevice]);
 
   // Enumerate browser-side local audio devices.
   // getUserMedia is only requested once, on mount — per spec (Chrome 86+),
@@ -312,6 +350,11 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       captureNodeRef.current.disconnect();
       captureNodeRef.current = null;
     }
+    if (monitorGainRef.current) {
+      monitorGainRef.current.disconnect();
+      monitorGainRef.current = null;
+    }
+    micLevelRef.current = null;
   }, []);
 
   // Closes every client-side audio node and the AudioContext. Used on logout
@@ -737,6 +780,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       let captureFrameCount = 0;
       captureNode.port.onmessage = (e) => {
         captureFrameCount++;
+        // Before the mute check, so the level can be set up without transmitting.
+        micLevelRef.current = micLevel(e.data.pcm);
         if (captureFrameCount % 50 === 0) {
           vlog(`[AUDIO-CAPTURE] Captured 50 frames. outboundMuted: ${outboundMutedRef.current}, audioStatus: ${audioStatusRef.current}, encoderState: ${opusEncoderRef.current?.state}`);
         }
@@ -773,6 +818,11 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       silentGain.gain.value = 0;
       captureNode.connect(silentGain);
       silentGain.connect(ctx.destination);
+      const monitorGain = ctx.createGain();
+      monitorGain.gain.value = monitorLevelRef.current;
+      source.connect(monitorGain);
+      monitorGain.connect(ctx.destination);
+      monitorGainRef.current = monitorGain;
     } catch (err) {
       console.error("Error starting mic capture:", err);
     }
@@ -791,6 +841,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     inboundVolume, setInboundVolume,
     outboundMuted, setOutboundMuted,
     localAudioReady,
+    txMonitor, setTxMonitor, txMonitorVolume, setTxMonitorVolume,
     audioWasRestarted, setAudioWasRestarted,
     isBackendEngineCollapsed, setIsBackendEngineCollapsed, toggleBackendEngineCollapsed,
     audioContextRef,
@@ -800,6 +851,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     handleStartAudio,
     startMicCapture,
     stopMicCapture,
+    micLevelRef,
     updateWsjtxOutput,
   };
 }

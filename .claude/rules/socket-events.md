@@ -25,7 +25,6 @@ Per-message deflate compression (`perMessageDeflate: false`) is explicitly disab
 - Solar: `get-solar-data`
 - Configurable controls: `set-watched-controls` — `{ funcs: string[], levels: string[] }`, the Controls/RF Levels items this client shows; the server polls only the union across clients
 - Serial: `get-serial-ports` — requests a fresh server-side enumeration (see `server/serial.ts`)
-- SWR protection: `swr-trip-clear` — clears a latched SWR trip (see SWR Protection below); config is saved with a scoped `save-settings { swrProtection: { enabled, threshold } }`
 
 **Server → Client (state):**
 - `rig-status` — Polled every 2 s: frequency, mode, PTT, VFO state, meters
@@ -40,5 +39,4 @@ Per-message deflate compression (`perMessageDeflate: false`) is explicitly disab
 - `serial-ports-list` — Result of a `get-serial-ports` request: `{ path: string; label: string }[]`
 - `dx-spots-backlog` — Buffered DX-cluster spots (`DxSpot[]`) replayed to a newly-connecting socket; `dx-spot` — one new parsed spot pushed live; `dx-cluster-status` — `{ connected: boolean, error: string | null }`
 - `rig-extra-capabilities` — `{ funcs: string[], levels: Record<name, {min,max,step}>, ctcssTones: number[] }` (tenths of Hz), sent on capability probe and to late joiners; drives the configurable Controls/RF Levels items
-- `swr-trip` — `{ swr, threshold, frequency, mode, at }`, broadcast when SWR protection unkeys the rig and re-sent to late joiners while latched; `swr-trip-cleared` — the latch was cleared
 - `debug-flags` — Mirrors server `--debug-*` flags as a `DebugFlags` object to browser clients

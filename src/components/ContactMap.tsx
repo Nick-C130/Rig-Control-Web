@@ -2,6 +2,9 @@ import React, { useMemo } from "react";
 import { WORLD_LAND_PATH } from "../assets/worldLand";
 import { distanceKm, greatCirclePath, mapX, type LatLon } from "../utils/propagation";
 import { fitView, type PlacedContact } from "../utils/contactMap";
+import { reportStyle } from "../utils/reportStyle";
+
+const PLAIN = "#9ca3af"; // a report that isn't RS(T)
 
 /**
  * Contacts from my location. `focus` is the station being entered: the map zooms to that
@@ -23,21 +26,26 @@ function ContactMap({ home, contacts, focus }: {
   const x = (p: LatLon) => mapX(p.lon, centre);
   const km = focus && home ? Math.round(distanceKm(home, focus.at)) : null;
 
-  const contact = (c: PlacedContact, key: string, strong: boolean) => (
-    <g key={key} data-testid={strong ? "map-focus" : "map-contact"} opacity={focus && !strong ? 0.25 : 1}>
-      {home && (
-        <path d={greatCirclePath(home, c.at, centre, 3)} fill="none" vectorEffect="non-scaling-stroke"
-          strokeWidth={strong ? 2 : 1} strokeDasharray={c.approximate ? "4 3" : undefined}
-          className={strong ? "stroke-amber-400" : "stroke-emerald-500"} />
-      )}
-      <circle cx={x(c.at)} cy={90 - c.at.lat} r={unit * (strong ? 1.6 : 1.1)} vectorEffect="non-scaling-stroke" strokeWidth={1.5}
-        className={c.approximate
-          ? (strong ? "fill-panel stroke-amber-400" : "fill-panel stroke-emerald-500")
-          : (strong ? "fill-amber-400" : "fill-emerald-500")}>
-        <title>{`${c.call}${c.approximate ? " (rough position)" : ""}`}</title>
-      </circle>
-    </g>
-  );
+  // The path shows the report I sent, the ring at their end the one I received.
+  const contact = (c: PlacedContact, key: string, strong: boolean) => {
+    const sent = reportStyle(c.rstSent ?? "");
+    const rcvd = reportStyle(c.rstRcvd ?? "");
+    return (
+      <g key={key} data-testid={strong ? "map-focus" : "map-contact"}
+        opacity={(focus && !strong ? 0.25 : 1) * (c.approximate ? 0.6 : 1)}>
+        {home && (
+          <path d={greatCirclePath(home, c.at, centre, 3)} fill="none" vectorEffect="non-scaling-stroke"
+            data-testid="map-path" strokeWidth={strong ? 3 : 2} strokeDasharray={sent.line}
+            stroke={sent.color ?? PLAIN} />
+        )}
+        <circle cx={x(c.at)} cy={90 - c.at.lat} r={unit * (strong ? 2.2 : 1.8)} vectorEffect="non-scaling-stroke"
+          data-testid="map-ring" strokeWidth={strong ? 2.5 : 2} strokeDasharray={rcvd.ring}
+          stroke={rcvd.color ?? PLAIN} className="fill-panel">
+          <title>{`${c.call}: sent ${c.rstSent || "-"}, received ${c.rstRcvd || "-"}${c.approximate ? " (rough position)" : ""}`}</title>
+        </circle>
+      </g>
+    );
+  };
 
   return (
     <div className="space-y-0.5">
@@ -61,7 +69,10 @@ function ContactMap({ home, contacts, focus }: {
           : focus
             ? `${focus.call}: ${focus.approximate ? "about " : ""}${km} km`
             : `${contacts.length} contact${contacts.length === 1 ? "" : "s"} mapped`}
-        {(focus?.approximate || (!focus && contacts.some((c) => c.approximate))) && " · dashed = rough position from callsign"}
+        {(focus?.approximate || (!focus && contacts.some((c) => c.approximate))) && " · faded = rough position from callsign"}
+      </p>
+      <p className="text-[0.625rem] text-muted">
+        Line: report sent. Ring: received. S1 red, S9 green, +40 blue; solid R5 to dots R1.
       </p>
     </div>
   );

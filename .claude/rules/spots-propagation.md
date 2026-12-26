@@ -15,7 +15,9 @@ paths:
 - **`src/types/solar.ts`** — TypeScript interfaces for solar/propagation data: `HfBandCondition`, `VhfCondition`, `SolarData` (SFI, SSN, A/K-index, X-ray, geomagnetic field, solar wind, aurora, proton/electron flux).
 ### Spots Integration
 
-POTA, SOTA, and WWFF spots are fetched **browser-side** via `setInterval` (no server relay). Each spot type: deduplicates by activator, applies age/mode/band filters, and supports click-to-tune (SSB resolves to USB/LSB by the 10 MHz ITU boundary). Settings persisted to `settings.json`. Available as individual panels (`spots_pota`, `spots_sota`, `spots_wwff`) or the unified `spots_combo` panel (`SpotComboPanel` with `ComboSpotSettingsModal`).
+POTA, SOTA, and WWFF spots are polled **browser-side** via `setInterval`; only SOTA goes through the server (`server/sotaSpots.ts`, `GET /api/spots/sota`), which reads [Spothole](https://spothole.app) with a named User-Agent and a 60 s cache, per its conditions of use. SOTA's `api2` spot feed is retired and `api-db2` needs per-application approval. Each spot type: deduplicates by activator, applies age/mode/band filters, and supports click-to-tune (SSB resolves to USB/LSB by the 10 MHz ITU boundary). Settings persisted to `settings.json`. Available as individual panels (`spots_pota`, `spots_sota`, `spots_wwff`) or the unified `spots_combo` panel (`SpotComboPanel` with `ComboSpotSettingsModal`).
+
+- **Range**: all four spot tables have a Range column from the logbook's selected station grid (`station.myGrid`) and sort nearest first by default (`src/utils/spotRange.ts`); stations with no position go last, and with no grid set the order is newest first. POTA uses `api.pota.app/spot/activator` (one row per activator with park coordinates; plain `/spot/` has none) WWFF its own coordinates and SOTA the summit coordinates; DX has none, so it uses a rough centre from the callsign, shown with `~`.
 
 ### DX Cluster Spotting
 

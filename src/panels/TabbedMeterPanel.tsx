@@ -4,7 +4,61 @@ import type { RigStatus } from "../types";
 
 export type MeterTab = "signal" | "swr" | "alc" | "vdd";
 
+function signalLabel(smeter: number): string {
+  return smeter > 0 ? `S9+${smeter}dB` : `S${Math.round((smeter + 54) / 6)}`;
+}
+
+/** Every meter at once as horizontal bars. TX meters read empty while receiving. */
+export function MeterBars({ status, hidden = [] }: { status: RigStatus; hidden?: string[] }) {
+  const tx = status.ptt;
+  const smeter = status.smeter ?? -54;
+  const power = tx ? status.powerMeter ?? 0 : 0;
+  const swr = tx ? status.swr ?? 1 : 1;
+  const alc = tx ? status.alc ?? 0 : 0;
+  const vdd = status.vdd ?? 0;
+  const rows = [
+    { id: "signal", label: "SIG", frac: (smeter + 54) / 114, value: signalLabel(smeter), color: "bg-emerald-500" },
+    { id: "power", label: "PWR", frac: power, value: `${Math.round(power * (status.maxWatts ?? 100))}W`, color: "bg-red-500" },
+    { id: "swr", label: "SWR", frac: (swr - 1) / 3, value: swr.toFixed(2), color: swr > 3 ? "bg-red-500" : "bg-amber-500" },
+    { id: "alc", label: "ALC", frac: alc, value: alc.toFixed(2), color: "bg-blue-500" },
+    { id: "vdd", label: "VDD", frac: (vdd - 11) / 5, value: `${vdd.toFixed(1)}V`, color: "bg-emerald-500" },
+  ].filter((r) => !hidden.includes(r.id));
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="meter-bars">
+      {rows.map((r) => (
+        <div key={r.id} className="flex items-center gap-2 text-[0.625rem] font-mono font-bold">
+          <span className="w-7 text-muted">{r.label}</span>
+          <div className="flex-1 h-3 rounded bg-ink/10 overflow-hidden">
+            <div
+              data-testid={`meter-bar-${r.id}`}
+              className={cn("h-full", r.color)}
+              style={{ width: `${Math.round(Math.min(1, Math.max(0, r.frac)) * 100)}%` }}
+            />
+          </div>
+          <span className="w-16 text-right text-ink">{r.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MeterStyleButton({ bars, onToggle }: { bars: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      data-testid="meter-style-toggle"
+      title={bars ? "Show line graphs" : "Show all meters as bar graphs"}
+      className="px-2 py-1 rounded text-[0.625rem] font-bold uppercase border border-line text-muted hover:bg-ink/5"
+    >
+      {bars ? "Lines" : "Bars"}
+    </button>
+  );
+}
+
 export interface TabbedMeterHeaderContentProps {
+  bars: boolean;
+  onToggleBars: () => void;
   isCollapsed: boolean;
   status: RigStatus;
   meterTab: "signal" | "swr" | "alc";
@@ -16,6 +70,8 @@ export function TabbedMeterHeaderContent({
   status,
   meterTab,
   setMeterTab,
+  bars,
+  onToggleBars,
 }: TabbedMeterHeaderContentProps) {
   return (
     <div className="flex items-center justify-between w-full pr-2">
@@ -49,7 +105,8 @@ export function TabbedMeterHeaderContent({
         </div>
       ) : (
         <div className="flex gap-2">
-          {(["signal", "swr", "alc"] as const).map((m) => (
+          <MeterStyleButton bars={bars} onToggle={onToggleBars} />
+          {!bars && (["signal", "swr", "alc"] as const).map((m) => (
             <button
               key={m}
               onClick={() => setMeterTab(m)}
@@ -69,7 +126,7 @@ export function TabbedMeterHeaderContent({
           ))}
         </div>
       )}
-      {!isCollapsed && (
+      {!isCollapsed && !bars && (
         <div className="flex flex-col items-end">
           {meterTab === "signal" && (
             <span
@@ -330,6 +387,8 @@ export interface TabbedMeterPanelProps {
   history: any[];
   meterTab: MeterTab;
   dense?: boolean;
+  bars?: boolean;
+  hiddenMeters?: string[];
 }
 
 export default function TabbedMeterPanel({
@@ -337,7 +396,10 @@ export default function TabbedMeterPanel({
   history,
   meterTab,
   dense = false,
+  bars = false,
+  hiddenMeters,
 }: TabbedMeterPanelProps) {
+  if (bars) return <MeterBars status={status} hidden={hiddenMeters} />;
   return (
     <div className="h-40">
       <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense={dense} />

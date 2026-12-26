@@ -53,54 +53,11 @@ The meters section shows readings from the radio in real time. Available meters 
 | Meter | What it shows |
 |-------|--------------|
 | **SIGNAL** | S-Meter reading while receiving; transmit power output while transmitting |
-| **SWR** | Standing Wave Ratio on transmit (see [SWR Protection](#swr-protection) to stop transmitting automatically when it gets too high) |
+| **SWR** | Standing Wave Ratio on transmit |
 | **ALC** | Automatic Level Control — useful for monitoring audio drive on SSB |
 | **VDD** | Supply voltage (on supported radios) |
 
 Click the tab labels (SIGNAL, SWR, ALC, VDD) to switch which meter is graphed. On the phone layout, these appear as tab buttons above a single graph.
-
----
-
-## SWR Protection
-
-SWR Protection stops your radio from transmitting if the SWR climbs above a limit you choose. It is meant for remote operation, where you might not be watching the SWR meter when an antenna or feedline problem appears. It is **off by default**.
-
-### Turning It On
-
-The **SWR** button in the **Controls** panel header (**Quick Controls** on the phone layout) opens the settings. The button always shows the current state: **SWR off**, or **SWR 3.0** in green when protection is on and set to 3.0:1.
-
-In the dialog:
-
-- **Stop TX above threshold** turns protection on or off.
-- **Threshold (SWR)** is the limit, from 1.1 to 10. The default is 3.0.
-
-The settings are stored on the server and apply to everyone connected to it.
-
-### What Happens When It Trips
-
-While the radio is transmitting (PTT, or a CW key-down), the server checks the radio's SWR reading several times a second. When two readings in a row are above your threshold:
-
-1. The radio is unkeyed, and any CW keying in progress is stopped.
-2. A red notice appears under the header (inside the header when it is collapsed) showing the SWR that caused the cutoff, your threshold, and the frequency and mode, for example *SWR 5.00:1 exceeded 3.0:1 at 14.074 MHz USB. TX stopped.*
-3. PTT, **TUNE** and CW keying stay **blocked** until you press **Clear** on that notice.
-
-Because the check runs on the server, it works even if your browser tab is closed or in the background. It also covers keying that comes from the [WSJTX bridge](WSJTX-Integration).
-
-The notice stays until someone clears it. Any connected client can press **Clear**, and a tripped state survives a rig reconnect (it is only lost if the server restarts). Check your antenna and feedline before you clear it.
-
-### Antenna Tuner (TUNE)
-
-SWR is high on purpose while an antenna tuner works, so protection pauses during a tune started from the **TUNE** button in RigControl Web. The pause ends as soon as the radio stops transmitting. If the radio never starts transmitting it ends after 5 seconds, and it always ends after 20 seconds, so a stuck tune carrier is still caught.
-
-Protection is **not** paused for a tune that RigControl Web cannot see: one started from the radio's front panel, or an external tuner you drive with a manual PTT. Turn SWR Protection off before tuning that way, or press **Clear** if it trips.
-
-### Limits
-
-- Your radio must report SWR through Hamlib. If the SWR meter always reads 0 or never moves, protection has nothing to act on. Readings below 1.0 are ignored.
-- It is fast, not instant. SSB and other PTT use typically trips within about a second of a bad reading. For CW it can take longer, because SWR can only be read while the key is down.
-- It does not replace your radio's built-in high-SWR protection or an amplifier's own protection.
-- Keying through the raw command console is not blocked.
-- This feature is new. If it trips too early or too late on your radio, please [open an issue](https://github.com/jbdubbs/Rig-Control-Web/issues) with your radio model.
 
 ---
 
@@ -232,7 +189,7 @@ The keyer is toggled in the **CW** settings tab. The decoder is enabled by addin
 
 ### TUNE
 
-The **TUNE** button activates your radio's built-in antenna tuner (if equipped). The tuner will run its tuning cycle and then return to receive. SWR Protection does not interrupt a tune started from this button (see [SWR Protection](#swr-protection)), but TUNE is blocked after a protection trip until you clear it.
+The **TUNE** button activates your radio's built-in antenna tuner (if equipped). The tuner will run its tuning cycle and then return to receive.
 
 ### ATT
 
@@ -322,20 +279,13 @@ The **Fast / Balanced / Deep** selector in the panel header trades CPU time for 
 
 On the phone layout, all of the controls above are available inside the collapsible **Quick Controls** panel. Tap the panel header to expand it. The large PTT button at the bottom of the screen is always visible regardless of whether Quick Controls is expanded.
 
-The header **hamburger menu** (shared with the compact layout) contains Connect/Disconnect, Settings, **Edit Layout**, Theme, UI Scale, **Sign out**, and, in the desktop app, **Full Screen** (a plain window full-screen toggle, the same as F11) and, on the phone layout only, **Full Screen & Stay Awake**. Full Screen also requests a screen wake lock so the display does not sleep while you operate; it releases when you leave full screen. (iOS Safari has limited full-screen support, but the stay-awake part still works.)
+The **top bar** (both layouts) has buttons for Connect/Disconnect, Settings, **Edit Layout**, Theme, **Sign out**, and, in the desktop app, **Full Screen** (a plain window full-screen toggle, the same as F11) and, on the phone layout only, **Full Screen & Stay Awake**. Full Screen also requests a screen wake lock so the display does not sleep while you operate; it releases when you leave full screen. (iOS Safari has limited full-screen support, but the stay-awake part still works.)
 
 When the CW keyer is enabled and the rig is in a CW mode, the PTT button at the bottom is automatically replaced by the dit/dah touch paddles described in the [CW Keyer](#cw-keyer) section above.
 
 
 ---
 
-## Display Scaling (High-DPI Screens)
+## Interface size
 
-If the interface is too small on a 4K or other high-resolution display, enlarge it from the header **hamburger menu**, in the **UI Scale** row, with the − / + buttons (50% to 200% in 25% steps) and the reset button to return to 100%. The menu stays open while you step the scale; click outside it or press Escape to close it.
-
-- The setting applies to **this device only** and is remembered by this browser or desktop app. It is not shared with other clients connected to the same server.
-- In the desktop app it uses the Chromium zoom factor. In a browser it uses CSS zoom.
-- Enlarging the interface reduces the page width available to the layout. Once the effective width drops below 768 px, for example a small window enlarged far enough, the app switches to the phone layout.
-- In the desktop app, **Ctrl and +** (either the unshifted `=` key or the numpad plus), **Ctrl and −**, and **Ctrl and 0** also zoom, and that zoom is kept across reloads. It is separate from the menu's UI Scale, and the two multiply if you use both. In a browser, the browser's own zoom works the same way.
-
-**Desktop app launch flag.** Chromium's `--force-device-scale-factor` also works with the desktop app, for example `./RigControl-Web.AppImage --force-device-scale-factor=2`. To make it permanent on Linux, add it to the `Exec=` line of the app's `.desktop` file. The menu's UI Scale is the simpler option.
+Use your browser's zoom (**Ctrl +**, **Ctrl −**, **Ctrl 0**). The desktop app supports the same keys.

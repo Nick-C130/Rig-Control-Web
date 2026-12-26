@@ -10,10 +10,8 @@ import { Socket } from "socket.io";
 import type { ServerContext } from "./context.ts";
 import { vlogRig as vlog, vlogWsjtx, ts } from "./vlog.ts";
 import { startRigctld, G90_MODEL } from "./rigctld.ts";
-import { buildPowerMeterCommand, parsePowerMeterReply } from "./g90PowerMeter.ts";
 import { cwAbortKeying } from "./cw.ts";
 import { listSerialPorts } from "./serial.ts";
-import { evaluateSwrTrip, advanceTuneWindow, openTuneWindow } from "./swrProtection.ts";
 import {
   parseRigExtraCapabilities, parseMaxTxWatts,
   supportedLevelNames,
@@ -297,7 +295,6 @@ export function parseDumpCapsIntoContext(dump: string, ctx: ServerContext): void
   const lines = dump.split('\n');
   ctx.rigExtraCaps = parseRigExtraCapabilities(lines);
   ctx.rigMaxWatts = parseMaxTxWatts(lines);
-  ctx.rigHasPowerMeter = lines.some(l => l.trim().startsWith("Get level:") && l.includes("RFPOWER_METER("));
 
   const preampLine = lines.find(l => l.trim().startsWith('Preamp:'));
   ctx.rigctldSettings.preampCapabilities = preampLine
@@ -567,7 +564,6 @@ async function triggerPowerOff(ctx: ServerContext): Promise<void> {
   ctx.lastPowerCheck = Date.now();
   ctx.powerOffProbeFailureCount = 0;
   ctx.pttOwnerSocketId = null;
-  ctx.tuneWindow = null;
   ctx.lastStatus = { ...ctx.lastStatus, ptt: false, powerState: 'off', powerPending: false };
   ctx.io.emit("rig-status", ctx.lastStatus);
   ctx.io.emit("spectrum-data", { id: 0, name: "", amplitudes: [], timestamp: Date.now() });
@@ -612,138 +608,7 @@ export function stopPolling(ctx: ServerContext): void {
     clearTimeout(ctx.pollingTimeout);
     ctx.pollingTimeout = null;
   }
-  stopSwrGuard(ctx);
-}
-
-// --- SWR protection (#128) ---------------------------------------------------------------------
-// pollRig only reads SWR every pollRate (2 s default) and is suspended entirely while CW keys, so
-// protection runs its own fast loop. It is idle (no rig traffic) unless the rig is keyed.
-
-const SWR_GUARD_INTERVAL_MS = 250;
-let swrOverCount = 0;
-
-export function stopSwrGuard(ctx: ServerContext): void {
-  if (ctx.swrGuardTimer) {
-    clearTimeout(ctx.swrGuardTimer);
-    ctx.swrGuardTimer = null;
-  }
-  swrOverCount = 0;
-}
-
-export function startSwrGuard(ctx: ServerContext): void {
-  stopSwrGuard(ctx);
-  const run = async () => {
-    ctx.swrGuardTimer = null;
-    if (!ctx.isConnected) return;
-    try {
-      await swrGuardTick(ctx);
-    } catch (err) {
-      vlog(`[RIG][SWR] Guard tick failed: ${err}`);
-    }
-    if (ctx.isConnected && !ctx.swrGuardTimer) {
-      ctx.swrGuardTimer = setTimeout(run, SWR_GUARD_INTERVAL_MS);
-    }
-  };
-  ctx.swrGuardTimer = setTimeout(run, SWR_GUARD_INTERVAL_MS);
-}
-
-async function swrGuardTick(ctx: ServerContext): Promise<void> {
-  if (ctx.powerState === "off") {
-    ctx.tuneWindow = null;
-    swrOverCount = 0;
-    return;
-  }
-
-  // App-initiated ATU tune: SWR is intentionally high, so protection stays out of the way until
-  // the cycle ends. The window needs a live PTT read, since polling can miss a short tune.
-  if (ctx.tuneWindow) {
-    swrOverCount = 0;
-    const ptt = (await sendToRig(ctx, "t", true)) === "1";
-    const before = ctx.tuneWindow;
-    ctx.tuneWindow = advanceTuneWindow(before, ptt, Date.now());
-    if (!ctx.tuneWindow) {
-      vlog(`[RIG][SWR] Tune window closed after ${Date.now() - before.startedAt} ms (ptt seen: ${before.seenPtt}, ptt now: ${ptt})`);
-    }
-    return;
-  }
-
-  if (!ctx.swrProtection.enabled || ctx.swrTrip) {
-    swrOverCount = 0;
-    return;
-  }
-  const cwDown = ctx.cwKeyIsDown;
-  // A poll that started before a voice clip keyed can briefly report PTT off, so trust the clip.
-  const clipKeyed = () => ctx.voiceJob?.startedAt != null;
-  if (!ctx.lastStatus.ptt && !cwDown && !clipKeyed()) {
-    // Between CW elements the key is up and SWR reads low; keep the count so a CW burst can still
-    // trip. Anything else that isn't keyed starts over.
-    if (!ctx.cwIsKeying) swrOverCount = 0;
-    return;
-  }
-  if (!cwDown) {
-    // lastStatus.ptt only refreshes every pollRate, so it can be stale (e.g. a tune just ended).
-    // Confirm with a live read before treating a stale "keyed" as real TX.
-    const livePtt = (await sendToRig(ctx, "t", true)) === "1";
-    if (!livePtt) {
-      swrOverCount = 0;
-      ctx.lastStatus = { ...ctx.lastStatus, ptt: false };
-      ctx.io.emit("rig-status", ctx.lastStatus);
-      return;
-    }
-  }
-
-  const swr = parseFloat(await sendToRig(ctx, "l SWR", true));
-  // State may have changed while the read was in flight (a tune opened, a trip already latched).
-  const decision = evaluateSwrTrip({
-    swr,
-    keyed: ctx.lastStatus.ptt || ctx.cwKeyIsDown || clipKeyed(),
-    tuning: ctx.tuneWindow !== null,
-    enabled: ctx.swrProtection.enabled,
-    threshold: ctx.swrProtection.threshold,
-    alreadyTripped: ctx.swrTrip !== null,
-    consecutive: swrOverCount,
-  });
-  swrOverCount = decision.consecutive;
-  if (decision.trip) {
-    swrOverCount = 0;
-    await tripSwrProtection(ctx, swr);
-  }
-}
-
-/** Unkeys everything (rig PTT and CW), latches the trip, and tells every client. */
-export async function tripSwrProtection(ctx: ServerContext, swr: number): Promise<void> {
-  const trip = {
-    swr,
-    threshold: ctx.swrProtection.threshold,
-    frequency: ctx.lastStatus.frequency,
-    mode: ctx.lastStatus.mode,
-    at: Date.now(),
-  };
-  // Latch first and synchronously: from here on set-ptt / CW key-down are refused.
-  ctx.swrTrip = trip;
-  ctx.pttOwnerSocketId = null;
-  abortVoiceKeyer(ctx);
-  void restoreMicMode(ctx);
-  console.warn(`[${ts()}] [RIG][SWR] SWR ${swr.toFixed(2)} exceeded ${trip.threshold.toFixed(1)} — TX stopped`);
-  try {
-    const { cwAbortKeying } = await import("./cw.ts");
-    cwAbortKeying(ctx);
-  } catch (err) {
-    vlog(`[RIG][SWR] CW abort failed: ${err}`);
-  }
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      await sendToRig(ctx, "T 0", true, true);
-      const confirmedPtt = (await sendToRig(ctx, "t", true, true)) === "1";
-      ctx.lastStatus = { ...ctx.lastStatus, ptt: confirmedPtt };
-      ctx.io.emit("rig-status", ctx.lastStatus);
-      if (!confirmedPtt) break;
-      vlog("[RIG][SWR] WARNING: rig still reports PTT active after trip release, retrying");
-    } catch (err) {
-      vlog(`[RIG][SWR] Trip release attempt ${attempt + 1} FAILED: ${err}`);
-    }
-  }
-  ctx.io.emit("swr-trip", trip);
+  ctx.meterLoopId++;
 }
 
 // Union of what every connected client is showing in its Controls / RF Levels panels.
@@ -893,20 +758,92 @@ export async function readTxMeters(read: (cmd: string) => Promise<string>, previ
 }
 
 /**
- * TX power for a G90 whose driver cannot report it. One failure ends the attempts: a radio that
- * does not answer makes rigctld time out and drop the connection, which must not repeat.
+ * Some radios (seen on a G90) now and then report a passband of 0 for a mode that has one. Passing
+ * that on flipped the filter list to N/A and cleared the audio waterfall, so the last real reading
+ * for the mode is kept. A radio that never reports a width still reads 0.
  */
-export async function readG90Power(ctx: ServerContext): Promise<string | null> {
-  const { rigNumber, civAddress } = ctx.rigctldSettings;
-  if (rigNumber !== G90_MODEL || ctx.rigHasPowerMeter || ctx.g90PowerReadFailed) return null;
-  try {
-    const reply = await sendToRig(ctx, buildPowerMeterCommand(civAddress), true);
-    return String(parsePowerMeterReply(reply));
-  } catch (err) {
-    ctx.g90PowerReadFailed = true;
-    console.warn(`[${ts()}] [RIG] G90 power meter read failed, not retrying:`, err);
-    return null;
+export function steadyBandwidth(ctx: ServerContext, mode: string, read: string): string {
+  if (Number(read) > 0) {
+    ctx.lastBandwidth = { mode, value: read };
+    return read;
   }
+  return ctx.lastBandwidth?.mode === mode ? ctx.lastBandwidth.value : read;
+}
+
+const SMETER_JUMP_DB = 20;
+/** A raw S reading the G90 mixes in with real ones, both on receive and on transmit. */
+const G90_NO_SMETER_RAW = 242;
+
+/**
+ * The G90's raw S reading on the app's dB scale (S0 = -54, 6 dB per S unit). Hamlib borrows the
+ * X108G table, which read S5 where this radio showed S0, and S7-8 where it showed S3. Fitted to
+ * those two readings: raw 30 is S0 and raw 105 is S3, which puts S9 at 255.
+ */
+export function g90SignalDb(raw: number): number {
+  return Math.round(Math.max(0, raw - 30) * 0.24) - 54;
+}
+
+/**
+ * Reads the S meter as dB relative to S9. A sudden jump above S9 is confirmed with a second read,
+ * keeping the lower of the two. A G90 is read raw and converted here.
+ */
+export async function readSMeter(
+  read: (cmd: string) => Promise<string>,
+  previous: number,
+  isG90 = false,
+): Promise<string> {
+  try {
+    if (isG90) {
+      const raw = parseFloat(await read("l RAWSTR"));
+      return String(raw === G90_NO_SMETER_RAW || !Number.isFinite(raw) ? previous : g90SignalDb(raw));
+    }
+    const first = await read("l STRENGTH");
+    const value = parseFloat(first);
+    if (!(value > 0 && value > previous + SMETER_JUMP_DB)) return first;
+    const second = await read("l STRENGTH");
+    return parseFloat(second) < value ? second : first;
+  } catch {
+    return String(previous);
+  }
+}
+
+const METER_INTERVAL_MS = 250;
+
+/** The one meter worth watching closely: SWR while transmitting, the S meter while receiving. */
+export async function readFastMeter(
+  read: (cmd: string) => Promise<string>,
+  last: { ptt?: boolean; smeter?: number },
+  isG90: boolean,
+): Promise<{ smeter: number } | { swr: number } | null> {
+  if (!last.ptt) {
+    return { smeter: parseFloat(await readSMeter(read, last.smeter ?? -54, isG90)) };
+  }
+  const swr = parseFloat(await read("l SWR").catch(() => ""));
+  return Number.isFinite(swr) ? { swr } : null;
+}
+
+// Runs between full polls. It waits its turn: nothing is sent while another command is queued, or
+// while the radio is off, silent or sending CW, so it cannot pile up on a struggling link.
+function startMeterLoop(ctx: ServerContext): void {
+  const loop = ++ctx.meterLoopId;
+  const tick = async () => {
+    if (loop !== ctx.meterLoopId || !ctx.isConnected) return;
+    const idle = !ctx.isRigBusy && ctx.rigCommandQueue.length === 0 && !ctx.cwIsKeying
+      && ctx.powerState !== "off" && ctx.lastStatus.radioResponding !== false && !ctx.noAnswerCount;
+    if (idle) {
+      const reading = await readFastMeter(
+        (cmd) => sendToRig(ctx, cmd, true),
+        ctx.lastStatus,
+        ctx.rigctldSettings.rigNumber === G90_MODEL,
+      ).catch(() => null);
+      if (reading && loop === ctx.meterLoopId) {
+        ctx.lastStatus = { ...ctx.lastStatus, ...reading };
+        ctx.io.emit("rig-meters", reading);
+      }
+    }
+    setTimeout(tick, METER_INTERVAL_MS);
+  };
+  setTimeout(tick, METER_INTERVAL_MS);
 }
 
 async function pollRig(ctx: ServerContext): Promise<void> {
@@ -960,8 +897,8 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     const ptt = await sendToRig(ctx, "t", true);
     // Optional readings keep their last value when the rig refuses them, so one unsupported meter
     // never discards the frequency and mode read in the same poll.
-    const smeter = await sendToRig(ctx, "l STRENGTH", true)
-      .catch(() => String(ctx.lastStatus.smeter ?? -54));
+    const smeter = await readSMeter((cmd) => sendToRig(ctx, cmd, true), ctx.lastStatus.smeter ?? -54,
+      ctx.rigctldSettings.rigNumber === G90_MODEL);
     const isPttActive = ptt === "1";
 
     let alc = ctx.lastStatus.alc?.toString() || "0";
@@ -973,13 +910,13 @@ async function pollRig(ctx: ServerContext): Promise<void> {
         (cmd) => sendToRig(ctx, cmd, true),
         { alc, powerMeter, swr },
       ));
-      powerMeter = (await readG90Power(ctx)) ?? powerMeter;
     }
 
     const frequency = await sendToRig(ctx, "f", true);
     const modeBw = await sendToRig(ctx, "m", true);
-    const [rigMode, bandwidth] = modeBw.split("\n");
+    const [rigMode, readBandwidth] = modeBw.split("\n");
     const mode = toAppMode(ctx, rigMode);
+    const bandwidth = steadyBandwidth(ctx, mode, readBandwidth);
     await noteAnswer(ctx);
     let rfpower = ctx.lastStatus.rfpower;
     let rflevel = ctx.lastStatus.rfLevel;
@@ -1122,7 +1059,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
 
 export function startPolling(ctx: ServerContext): void {
   stopPolling(ctx);
-  startSwrGuard(ctx);
+  startMeterLoop(ctx);
   const runPoll = async () => {
     if (!ctx.isConnected) return;
     if (ctx.cwIsKeying) {
@@ -1139,6 +1076,7 @@ export function startPolling(ctx: ServerContext): void {
 }
 
 export function resetRigState(ctx: ServerContext): void {
+  ctx.lastBandwidth = undefined;
   ctx.vfoSupported = true;
   ctx.vfoReadable = true;
   ctx.splitSupported = true;
@@ -1151,7 +1089,6 @@ export function resetRigState(ctx: ServerContext): void {
   ctx.powerOffProbeFailureCount = 0;
   ctx.pendingCapabilityProbe = false;
   ctx.knownPoweredOff = false;
-  ctx.tuneWindow = null;
   ctx.lastStatus = {
     frequency: "14074000",
     mode: "USB",
@@ -1654,18 +1591,12 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     // displaced): its release already ran, so nothing would ever unkey the radio.
     const gone = () => !ctx.authenticatedSockets.has(socket.id);
     if (ptt && gone()) return;
-    // SWR protection tripped (#128): refuse to key until cleared. Releasing is always allowed.
-    if (ptt && ctx.swrTrip) {
-      socket.emit("rig-op-error", "TX blocked: SWR protection tripped. Clear the alert to transmit.");
-      socket.emit("rig-status", ctx.lastStatus);
-      return;
-    }
     // A manual PTT press or release takes over from the voice keyer and any CW macro.
     const clipOwner = ctx.voiceJob?.owner;
     abortVoiceKeyer(ctx);
     stopCwText(ctx);
     if (ctx.voiceRestore) await ctx.voiceRestore;
-    if (ptt && (ctx.swrTrip || gone())) {
+    if (ptt && gone()) {
       if (clipOwner) await releasePttForSocket(ctx, clipOwner);
       return;
     }
@@ -1681,8 +1612,8 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       if (change) {
         ctx.micModeSwitch = change;
         const mode = await setRigMode(ctx, change.to);
-        // The socket may have gone, or SWR tripped, while the mode was changing.
-        if (mode !== change.to || ctx.pttOwnerSocketId !== socket.id || ctx.swrTrip) {
+        // The socket may have gone while the mode was changing.
+        if (mode !== change.to || ctx.pttOwnerSocketId !== socket.id) {
           ctx.pttOwnerSocketId = null;
           await restoreMicMode(ctx);
           if (mode !== change.to) socket.emit("rig-op-error", "Could not switch the radio to data mode (U-D/L-D) for the computer mic.");
@@ -1895,17 +1826,9 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
   });
 
   socket.on("vfo-op", async (op) => {
-    if (op === "TUNE") {
-      if (ctx.swrTrip) {
-        socket.emit("rig-op-error", "TX blocked: SWR protection tripped. Clear the alert to tune.");
-        return;
-      }
-      // Open before G TUNE is sent so the guard can't see the tune's own high SWR first.
-      ctx.tuneWindow = openTuneWindow(Date.now());
-      vlog("[RIG][SWR] Tune window opened");
-    }
     try {
       await sendToRig(ctx, `G ${op}`, true, true);
+      if (op === "TUNE") ctx.pendingQuickPolls.add("tuner");
       const frequency = await sendToRig(ctx, "f", true, true);
       const modeBw = await sendToRig(ctx, "m", true, true);
       const [rigMode, bandwidth] = modeBw.split("\n");
@@ -1918,17 +1841,8 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       }
       ctx.io.emit("rig-status", ctx.lastStatus);
     } catch (err) {
-      if (op === "TUNE") ctx.tuneWindow = null;
       socket.emit("rig-op-error", `Failed to execute VFO operation: ${op}`);
     }
-  });
-
-  socket.on("swr-trip-clear", () => {
-    if (!ctx.swrTrip) return;
-    vlog("[RIG][SWR] Trip cleared by operator");
-    ctx.swrTrip = null;
-    swrOverCount = 0;
-    ctx.io.emit("swr-trip-cleared");
   });
 
   // Each client reports which configurable functions/levels its panels show. Stored per socket, so

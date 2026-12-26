@@ -21,6 +21,8 @@ export interface RigExtraCapabilities {
   levels: Record<string, LevelRange>;
   /** CTCSS tones the rig accepts, in tenths of Hz (1000 = 100.0 Hz). Empty when unsupported. */
   ctcssTones: number[];
+  /** Meter bars to hide because the radio gives no reading for them. */
+  hiddenMeters?: string[];
 }
 
 export const CONTROL_FUNCS = [
@@ -52,6 +54,20 @@ function parseFuncList(line: string | undefined, prefix: string): string[] | nul
   return line.trim().slice(prefix.length).trim().split(/\s+/).filter(Boolean);
 }
 
+const METER_LEVELS = { power: "RFPOWER_METER", swr: "SWR", alc: "ALC", vdd: "VD_METER" };
+
+/** Meter ids with no reading on this rig. Nothing is hidden when the level list is unknown. */
+function parseHiddenMeters(lines: string[]): string[] {
+  const levels = findLine(lines, "Get level:");
+  if (!levels) return [];
+  const hidden = Object.entries(METER_LEVELS)
+    .filter(([, name]) => !new RegExp(`\\b${name}\\(`).test(levels))
+    .map(([id]) => id);
+  // Hamlib lists SWR for the G90, but a real one answers 1.0 even while transmitting.
+  if (parseRigIdentity(lines).model === "G90" && !hidden.includes("swr")) hidden.push("swr");
+  return hidden;
+}
+
 /** `Max RIT: -9.999kHz/+9.999kHz` -> 9999 (Hz). 0 when absent or zero. */
 function parseMaxOffsetHz(lines: string[], label: "RIT" | "XIT"): number {
   const line = findLine(lines, `Max ${label}:`);
@@ -74,6 +90,9 @@ function parseCtcssTones(lines: string[]): number[] {
 
 export function parseRigExtraCapabilities(lines: string[]): RigExtraCapabilities {
   const caps = emptyRigExtraCapabilities();
+
+  const hidden = parseHiddenMeters(lines);
+  if (hidden.length) caps.hiddenMeters = hidden;
 
   const setFuncs = parseFuncList(findLine(lines, "Set functions:"), "Set functions:");
   const getFuncs = parseFuncList(findLine(lines, "Get functions:"), "Get functions:");
