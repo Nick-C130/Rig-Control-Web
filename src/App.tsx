@@ -799,6 +799,7 @@ export default function App() {
     bandwidth: status.bandwidth,
     rfPower: status.rfpower,
     rigNumber: rigctldSettings.rigNumber,
+    maxWatts: status.maxWatts,
     availableModes,
     park: stationLog.log?.park ?? "",
     setFrequency: handleSetFreq,

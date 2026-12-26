@@ -23,6 +23,8 @@ interface Options {
   bandwidth: number | string;
   rfPower: number | undefined;
   rigNumber: number | string;
+  /** Full power as the radio reports it, when it does. */
+  maxWatts?: number;
   availableModes: string[];
   park: string;
   setFrequency: (hz: string) => void;
@@ -39,7 +41,7 @@ export function useOperating(o: Options): OperatingContextValue {
   const frequencyHz = Number(o.frequency) || 0;
   const bandwidthHz = Number(o.bandwidth) || 0;
   const licence = licenceSettings.licence;
-  const radioMaxWatts = licenceSettings.radioMaxWatts || (Number(o.rigNumber) === G90_MODEL ? 20 : 100);
+  const radioMaxWatts = licenceSettings.radioMaxWatts || o.maxWatts || (Number(o.rigNumber) === G90_MODEL ? 20 : 100);
 
   const { availableModes, setFrequency, setMode, mode } = o;
   // Frequency first: the band being left must not be remembered with the new band's mode.
