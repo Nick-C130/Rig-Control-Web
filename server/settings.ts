@@ -19,6 +19,10 @@ export function loadSettings(ctx: ServerContext, settingsFile: string): void {
       ...ctx.rigctldSettings,
       ...sanitizePttSettings(data.settings ?? {}, ctx.rigctldSettings),
     };
+    // The old default, left Alt, also drives browser menus: move saved copies of it once.
+    if (data.settings && !data.settings.pttKeyVersion && data.settings.pttKey === "AltLeft") {
+      ctx.rigctldSettings.pttKey = "Backquote";
+    }
     ctx.autoStartEnabled = data.autoStart || false;
     ctx.videoAutoStart = data.videoAutoStart || false;
     ctx.pollRate = sanitizePollRate(data.pollRate);

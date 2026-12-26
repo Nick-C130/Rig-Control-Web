@@ -40,7 +40,11 @@ function setup(mode: string, micClient: string | null) {
   ctx.isRigBusy = true;
   ctx.sendToRig = (async (cmd: string) => answer(cmd)) as ServerContext["sendToRig"];
   registerRigCommHandlers(socket as never, ctx);
-  return { ctx, commands, setPtt: (state: boolean) => handlers.get("set-ptt")!(state) as Promise<void> };
+  return {
+    ctx, commands,
+    setPtt: (state: boolean) => handlers.get("set-ptt")!(state) as Promise<void>,
+    setMode: (next: string) => handlers.get("set-mode")!({ mode: next, bandwidth: "-1" } as never) as Promise<void>,
+  };
 }
 
 describe("browser mic on a G90", () => {
@@ -59,5 +63,18 @@ describe("browser mic on a G90", () => {
       await setPtt(false);
       expect(commands.some(c => c.startsWith("M "))).toBe(false);
     }
+  });
+});
+
+describe("choosing USB in the app on a G90", () => {
+  it("holds the radio in U-D, still calls it USB, and keys without switching", async () => {
+    const { ctx, commands, setMode, setPtt } = setup("USB", "c1");
+    await setMode("USB");
+    expect(commands).toContain("M PKTUSB 2700");
+    expect(ctx.lastStatus.mode).toBe("USB");
+    commands.length = 0;
+    await setPtt(true);
+    await setPtt(false);
+    expect(commands.some(c => c.startsWith("M "))).toBe(false);
   });
 });

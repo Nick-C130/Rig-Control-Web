@@ -1,6 +1,7 @@
 import net from "net";
 import { abortVoiceKeyer } from "./voiceKeyer.ts";
 import type { AuthenticatedSocket } from "./authTypes.ts";
+import { toAppMode, toRigMode } from "./dataModeAlias.ts";
 import { rearAudioSwitch, restoreMicMode, setRigMode } from "./rearAudio.ts";
 import { stopCwText } from "./cw.ts";
 import fs from "fs";
@@ -936,7 +937,8 @@ async function pollRig(ctx: ServerContext): Promise<void> {
 
     const frequency = await sendToRig(ctx, "f", true);
     const modeBw = await sendToRig(ctx, "m", true);
-    const [mode, bandwidth] = modeBw.split("\n");
+    const [rigMode, bandwidth] = modeBw.split("\n");
+    const mode = toAppMode(ctx, rigMode);
     await noteAnswer(ctx);
     let rfpower = ctx.lastStatus.rfpower;
     let rflevel = ctx.lastStatus.rfLevel;
@@ -1526,10 +1528,11 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     try {
       await sendToRig(ctx, `F ${freqHz}`, true, true);
       if (modeChanged) {
-        await sendToRig(ctx, `M ${mode} -1`, true, true);
+        const target = toRigMode(ctx, mode);
+        await sendToRig(ctx, `M ${target.mode} ${target.bandwidth}`, true, true);
         const modeBw = await sendToRig(ctx, "m", true, true);
         const [confirmedMode, confirmedBw] = modeBw.split("\n");
-        ctx.lastStatus = { ...ctx.lastStatus, mode: confirmedMode, bandwidth: confirmedBw };
+        ctx.lastStatus = { ...ctx.lastStatus, mode: toAppMode(ctx, confirmedMode), bandwidth: confirmedBw };
         await new Promise(resolve => setTimeout(resolve, 200));
         await sendToRig(ctx, `F ${freqHz}`, true, true);
       }
@@ -1559,10 +1562,11 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
 
   socket.on("set-mode", async ({ mode, bandwidth }) => {
     try {
-      await sendToRig(ctx, `M ${mode} ${bandwidth}`, true, true);
+      const target = toRigMode(ctx, mode, bandwidth);
+      await sendToRig(ctx, `M ${target.mode} ${target.bandwidth}`, true, true);
       const modeBw = await sendToRig(ctx, "m", true, true);
       const [confirmedMode, confirmedBw] = modeBw.split("\n");
-      ctx.lastStatus = { ...ctx.lastStatus, mode: confirmedMode, bandwidth: confirmedBw };
+      ctx.lastStatus = { ...ctx.lastStatus, mode: toAppMode(ctx, confirmedMode), bandwidth: confirmedBw };
       ctx.io.emit("rig-status", ctx.lastStatus);
     } catch (err) {
       socket.emit("rig-op-error", "Failed to set mode/bandwidth");
@@ -1789,7 +1793,8 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
         if (selected === "VFOA" || selected === "VFOB") ctx.trackedVfo = selected;
         const frequency = await sendToRig(ctx, "f", true, true);
         const modeBw = await sendToRig(ctx, "m", true, true);
-        const [mode, bandwidth] = modeBw.split("\n");
+        const [rigMode, bandwidth] = modeBw.split("\n");
+        const mode = toAppMode(ctx, rigMode);
         ctx.lastStatus = { ...ctx.lastStatus, vfo: ctx.trackedVfo, frequency, mode, bandwidth };
       }
       ctx.io.emit("rig-status", ctx.lastStatus);
@@ -1830,7 +1835,8 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
       await sendToRig(ctx, `G ${op}`, true, true);
       const frequency = await sendToRig(ctx, "f", true, true);
       const modeBw = await sendToRig(ctx, "m", true, true);
-      const [mode, bandwidth] = modeBw.split("\n");
+      const [rigMode, bandwidth] = modeBw.split("\n");
+        const mode = toAppMode(ctx, rigMode);
       if (ctx.vfoReadable) {
         const vfo = normalizeVfoName(await sendToRig(ctx, "v", true, true));
         ctx.lastStatus = { ...ctx.lastStatus, frequency, mode, bandwidth, vfo };
