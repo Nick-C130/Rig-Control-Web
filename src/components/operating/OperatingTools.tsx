@@ -2,7 +2,7 @@ import { useContext, useState } from "react";
 import { Pencil, Square, Star, Trash2 } from "lucide-react";
 import { cn } from "../../utils";
 import {
-  BANDS, DEFAULT_PRESETS, LICENCE_LABELS, bandForFreq, classHasBand,
+  BANDS, DEFAULT_PRESETS, bandForFreq, classHasBand,
 } from "../../utils/bandPlan";
 import { OperatingContext } from "./OperatingContext";
 import BandBar from "./BandBar";
@@ -33,22 +33,17 @@ export default function OperatingTools() {
       ))}
 
       <div className="flex flex-wrap items-center gap-1">
-        {BANDS.map(b => {
-          const allowed = classHasBand(licence, b);
-          return (
-            <button
-              key={b.id}
-              type="button"
-              disabled={!connected}
-              onClick={() => ctx.goToBand(b)}
-              data-testid={`band-${b.id}`}
-              title={allowed ? `${b.id}: return to your last frequency` : `${b.id}: receive only for ${LICENCE_LABELS[licence]}`}
-              className={cn(chip,
-                current?.id === b.id ? "bg-emerald-500 border-emerald-500 text-white" : "bg-app border-line hover:border-emerald-500/50",
-                !allowed && current?.id !== b.id && "text-muted line-through")}
-            >{b.label}</button>
-          );
-        })}
+        {BANDS.filter(b => classHasBand(licence, b)).map(b => (
+          <button
+            key={b.id}
+            type="button"
+            disabled={!connected}
+            onClick={() => ctx.goToBand(b)}
+            data-testid={`band-${b.id}`}
+            title={`${b.id}: return to your last frequency`}
+            className={cn(chip, current?.id === b.id ? "bg-emerald-500 border-emerald-500 text-white" : "bg-app border-line hover:border-emerald-500/50")}
+          >{b.label}</button>
+        ))}
       </div>
 
       <div className="space-y-1">

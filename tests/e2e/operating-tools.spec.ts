@@ -50,10 +50,14 @@ test.describe('Operating tools', () => {
       // The slider sends after a pause; the power warning clears once the radio has the new setting.
       await expect(warning.filter({ hasText: 'Power is about' })).toHaveCount(0);
 
-      await page.getByTestId('band-20m').click();
-      await expect(frequency).toHaveValue('14.285000');
-      await expect(modeSelect).toHaveValue('USB');
+      // Foundation has no 20 m, so it gets no button; a preset can still take you there to listen.
+      await expect(page.getByTestId('band-20m')).toHaveCount(0);
+      const presetsToggle = tools.getByRole('button', { name: /Presets/ });
+      await presetsToggle.click();
+      await tools.getByRole('button', { name: 'FT8 20', exact: true }).click();
+      await expect(frequency).toHaveValue('14.074000');
       await expect(warning).toContainText('Outside Foundation privileges');
+      await presetsToggle.click();
 
       await page.getByTestId('band-40m').click();
       await expect(frequency).toHaveValue('7.090000');
