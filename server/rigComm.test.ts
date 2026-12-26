@@ -656,3 +656,10 @@ describe('readSMeter', () => {
     expect(await readSMeter(async () => { throw 'RPRT -5'; }, -30)).toBe('-30');
   });
 });
+
+describe('readSMeter on a G90', () => {
+  it('drops the 57 dB answer the radio mixes in with real readings', async () => {
+    expect(await readSMeter(async () => '57', -30, true)).toBe('-30');
+    expect(await readSMeter(async () => '-12', -30, true)).toBe('-12');
+  });
+});

@@ -910,15 +910,25 @@ export async function readG90Power(ctx: ServerContext): Promise<string | null> {
 }
 
 const SMETER_JUMP_DB = 20;
+/** Hamlib's STRENGTH for a G90 raw S reading of 242. */
+const G90_NO_SMETER_DB = 57;
 
 /**
  * Reads the S meter, confirming a sudden jump above S9 with a second read and keeping the lower of
- * the two. A garbled byte from the radio (seen on G90 meters) decodes as a huge one-off value.
+ * the two.
+ *
+ * A G90 also answers many reads with raw 242 (STRENGTH 57), mixed in with real readings, both on
+ * receive and on transmit (captured from a real radio). Those are dropped.
  */
-export async function readSMeter(read: (cmd: string) => Promise<string>, previous: number): Promise<string> {
+export async function readSMeter(
+  read: (cmd: string) => Promise<string>,
+  previous: number,
+  isG90 = false,
+): Promise<string> {
   try {
     const first = await read("l STRENGTH");
     const value = parseFloat(first);
+    if (isG90 && value === G90_NO_SMETER_DB) return String(previous);
     if (!(value > 0 && value > previous + SMETER_JUMP_DB)) return first;
     const second = await read("l STRENGTH");
     return parseFloat(second) < value ? second : first;
@@ -978,7 +988,8 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     const ptt = await sendToRig(ctx, "t", true);
     // Optional readings keep their last value when the rig refuses them, so one unsupported meter
     // never discards the frequency and mode read in the same poll.
-    const smeter = await readSMeter((cmd) => sendToRig(ctx, cmd, true), ctx.lastStatus.smeter ?? -54);
+    const smeter = await readSMeter((cmd) => sendToRig(ctx, cmd, true), ctx.lastStatus.smeter ?? -54,
+      ctx.rigctldSettings.rigNumber === G90_MODEL);
     const isPttActive = ptt === "1";
 
     let alc = ctx.lastStatus.alc?.toString() || "0";
