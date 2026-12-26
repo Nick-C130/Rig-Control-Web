@@ -15,7 +15,7 @@ test.use({ liveSpots: true });
 const FEEDS = [
   {
     name: 'POTA',
-    url: 'https://api.pota.app/spot/',
+    url: 'https://api.pota.app/spot/activator',
     fields: ['activator', 'spotTime', 'spotId', 'frequency', 'mode'],
   },
   {

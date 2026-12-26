@@ -32,6 +32,9 @@ test('logs a QSO and exports it for POTA', async ({ page, context }) => {
   await page.getByTestId('log-my-grid').fill('QF56');
   await page.getByTestId('log-my-grid').press('Enter');
 
+  // The spot list measures from the same grid (the mocked POTA spot gives only a callsign).
+  await expect(page.getByRole('cell', { name: /^~\d+ km$/ }).first()).toBeVisible();
+
   await page.getByTestId('log-freq').fill('14.285');
   await page.getByTestId('log-call').fill('vk3xyz');
   await page.getByTestId('log-their-park').fill('AU-0100');
