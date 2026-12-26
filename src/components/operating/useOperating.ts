@@ -68,6 +68,8 @@ export function useOperating(o: Options): OperatingContextValue {
     setPower,
     warnings,
     note: o.connected ? bandPlanNote(frequencyHz, o.mode, bandwidthHz) : null,
+    /** Moves the VFO, leaving the mode alone. */
+    tune: (hz: number) => setFrequency(String(hz)),
     goTo,
     goToBand,
     presets,
