@@ -4,6 +4,7 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- A saved frequency can now be marked Temporary: it shows in amber with a clock and is cleared when the app restarts.
 - Arrow keys tune the radio: left and right by the selected step, up and down by the next bigger one.
 - Saved frequencies (Presets) can carry a note, and are kept through restarts. Saving one now works in the desktop app.
 - The RF Level slider moves in even 5% steps.
