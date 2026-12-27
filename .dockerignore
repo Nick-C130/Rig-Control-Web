@@ -20,6 +20,7 @@ auth.json
 audit.json
 rig-power-state.json
 settings.json
+notes.json*
 tests/.rcw-test-data
 tests/.rcw-test-data-hardware
 tests/.auth
@@ -27,3 +28,4 @@ tests/.auth-hardware
 
 *.md
 !README.md
+!CHANGELOG.md

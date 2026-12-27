@@ -1,9 +1,11 @@
 import React, { useSyncExternalStore } from "react";
 import type { Socket } from "socket.io-client";
-import { Headphones, Volume2, VolumeX, Mic, MicOff, Settings } from "lucide-react";
+import { Headphones, Volume2, VolumeX, Mic, MicOff, Settings, Circle, Square } from "lucide-react";
 import { cn } from "../utils";
 import type { AudioSettings } from "../types";
 import { getNotch, setNotch, subscribeNotch } from "../utils/notchFilter";
+import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
+import { getRxRecording, startRxRecording, stopRxRecording, subscribeRxRecording } from "../utils/rxRecorder";
 
 export interface AudioFeedHeaderActionsProps {
   variant: "phone" | "compact";
@@ -36,6 +38,11 @@ export function AudioFeedHeaderActions({
 }: AudioFeedHeaderActionsProps) {
   const settingsIconSize = 13; // matches the Spectrum Scope panel gear
   const notch = useSyncExternalStore(subscribeNotch, getNotch);
+  const volume = useSyncExternalStore(subscribeVolume, getVolume);
+  const rx = useSyncExternalStore(subscribeRxRecording, getRxRecording);
+  const volumePercent = Math.round(volume * 100);
+  const canRecord = audioStatus === "playing" && localAudioReady;
+  const recordTime = `${Math.floor(rx.seconds / 60)}:${String(rx.seconds % 60).padStart(2, "0")}`;
 
   return (
     <div className="flex items-center gap-2">
@@ -95,6 +102,35 @@ export function AudioFeedHeaderActions({
             {outboundMuted ? <MicOff size={12} /> : <Mic size={12} />}
           </button>
         </div>
+      )}
+      {/* Left out while the Join Audio button needs the room. */}
+      {!(audioStatus === "playing" && !localAudioReady) && (
+        <>
+          <input
+            type="range" min={0} max={200} step={1}
+            value={volumePercent}
+            onChange={(e) => setVolume(Number(e.target.value) / 100)}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Headphone volume"
+            data-testid="headphone-volume"
+            title={`Headphone / speaker volume ${volumePercent}%. Only this app; the computer's volume is left alone.`}
+            className={cn("h-1 accent-emerald-500 cursor-pointer", variant === "phone" ? "w-14" : "w-24")}
+          />
+          <button
+            onClick={() => (rx.recording ? stopRxRecording() : startRxRecording())}
+            disabled={!rx.recording && !canRecord}
+            aria-pressed={rx.recording}
+            data-testid="record-rx"
+            className={cn(
+              "flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[0.5rem] uppercase font-bold border transition-all",
+              rx.recording ? "bg-red-500/10 text-red-500 border-red-500/30" : "text-muted border-line hover:bg-line",
+              !rx.recording && !canRecord && "opacity-30 cursor-not-allowed"
+            )}
+            title={rx.recording ? "Stop and save the recording" : "Record receive audio to a WAV file"}
+          >
+            {rx.recording ? <><Square size={8} fill="currentColor" />{recordTime}</> : <><Circle size={8} fill="currentColor" />Rec</>}
+          </button>
+        </>
       )}
       <button
         onClick={() => setNotch({ enabled: !notch.enabled })}

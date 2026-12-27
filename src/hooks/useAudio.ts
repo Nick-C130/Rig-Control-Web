@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type MutableRefObject } from "react";
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore, type MutableRefObject } from "react";
 import { Socket } from "socket.io-client";
 import type { GGMorseDecoder } from "../ggmorseDecoder";
 import type { Ft8Decoder } from "../ft8Decoder";
@@ -7,6 +7,8 @@ import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevic
 import { useTxMonitor } from "./useTxMonitor";
 import { RAW_MIC } from "../utils/voiceRecord";
 import { createNotchRoute, getNotch, subscribeNotch } from "../utils/notchFilter";
+import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
+import { getRxRecording, pushRxAudio, stopRxRecording, subscribeRxRecording } from "../utils/rxRecorder";
 
 let audioVerbose = false;
 let wsjtxAudioVerbose = false;
@@ -44,10 +46,10 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     enhancementsEnabled: localStorage.getItem("local-audio-enhancements") !== "false",
   });
   const [inboundMuted, setInboundMuted] = useState(false);
-  const [inboundVolume, setInboundVolume] = useState<number>(() => {
-    const saved = localStorage.getItem("local-audio-inbound-volume");
-    return saved !== null ? parseFloat(saved) : 1.0;
-  });
+  const inboundVolume = useSyncExternalStore(subscribeVolume, getVolume);
+  const setInboundVolume = useCallback((next: number | ((prev: number) => number)) => {
+    setVolume(typeof next === "function" ? next(getVolume()) : next);
+  }, []);
   const [outboundMuted, setOutboundMuted] = useState(true);
   const [localAudioReady, setLocalAudioReady] = useState(false);
   /** The captured mic, for the TX monitor. */
@@ -92,6 +94,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const localAudioReadyRef = useRef(localAudioReady);
   const localAudioSettingsRef = useRef(localAudioSettings);
   const inboundVolumeRef = useRef(inboundVolume);
+  inboundVolumeRef.current = inboundVolume;
 
   useEffect(() => { socketRef.current = socket; }, [socket]);
   useEffect(() => { audioSettingsRef.current = audioSettings; }, [audioSettings]);
@@ -100,7 +103,6 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   useEffect(() => { outboundMutedRef.current = outboundMuted; }, [outboundMuted]);
   useEffect(() => { localAudioReadyRef.current = localAudioReady; }, [localAudioReady]);
   useEffect(() => { localAudioSettingsRef.current = localAudioSettings; }, [localAudioSettings]);
-  useEffect(() => { inboundVolumeRef.current = inboundVolume; }, [inboundVolume]);
 
   useEffect(() => {
     if (!audioSettingsDenied) return;
@@ -118,7 +120,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
 
   useEffect(() => {
     applyInboundMute();
-  }, [inboundMuted, applyInboundMute]);
+  }, [inboundMuted, inboundVolume, applyInboundMute]);
 
   useEffect(() => subscribeNotch(() => notchRouteRef.current?.update(getNotch())), []);
 
@@ -194,13 +196,15 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const reportInboundWanted = useCallback(() => {
     const wanted = localAudioReadyRef.current && audioSettingsRef.current.inboundEnabled &&
       (!inboundMutedRef.current || !!cwDecodeEnabledRef.current || !!ft8DecodeEnabledRef.current ||
-        !!waterfallActiveRef.current || !!wsjtxStreamDestRef.current);
+        !!waterfallActiveRef.current || !!wsjtxStreamDestRef.current || getRxRecording().recording);
     if (!socketRef.current || wanted === sentInboundWantedRef.current) return;
     sentInboundWantedRef.current = wanted;
     socketRef.current.emit("set-inbound-wanted", wanted);
   }, []);
   // The inputs include refs owned elsewhere, so check after every render.
   useEffect(() => { reportInboundWanted(); });
+  // Recording needs the audio even while muted.
+  useEffect(() => subscribeRxRecording(reportInboundWanted), [reportInboundWanted]);
   // A new sign-in or reconnect starts from "wanted" on the server, so report again.
   useEffect(() => {
     if (!socket) return;
@@ -228,7 +232,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       if (!audioSettingsRef.current.inboundEnabled) { stats.disabled++; return; }
       if (audioStatusRef.current !== "playing") { stats.notPlaying++; return; }
       if (!localAudioReadyRef.current) { stats.notReady++; return; }
-      if (inboundMutedRef.current && !cwDecodeEnabledRef.current && !ft8DecodeEnabledRef.current && !waterfallActiveRef.current && !wsjtxStreamDestRef.current) {
+      if (inboundMutedRef.current && !cwDecodeEnabledRef.current && !ft8DecodeEnabledRef.current && !waterfallActiveRef.current && !wsjtxStreamDestRef.current && !getRxRecording().recording) {
         stats.mutedNoTap++;
         return;
       }
@@ -265,6 +269,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     const onAudioStatus = (status: "playing" | "stopped" | "cooldown") => {
       setAudioStatus(status);
       if (status === "stopped") {
+        stopRxRecording();
         if (localAudioReadyRef.current) {
           setAudioWasRestarted(true);
         }
@@ -355,6 +360,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   // (the socket and this hook outlive the session) and shared by the
   // server-"stopped" path.
   const teardownLocalAudio = useCallback(() => {
+    stopRxRecording();
     stopMicCapture();
     if (opusEncoderRef.current) { try { opusEncoderRef.current.close(); } catch (_) {} opusEncoderRef.current = null; }
     if (opusDecoderRef.current) { try { opusDecoderRef.current.close(); } catch (_) {} opusDecoderRef.current = null; }
@@ -503,7 +509,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
               const needWaterfall = isPlaying && waterfallActiveRef.current;
               const needWsjtx = isPlaying && !!wsjtxStreamDestRef.current;
 
-              if (!needPcm && !needCw && !needFt8 && !needWaterfall && !needWsjtx) {
+              const needRecord = isPlaying && getRxRecording().recording;
+
+              if (!needPcm && !needCw && !needFt8 && !needWaterfall && !needWsjtx && !needRecord) {
                 audioData.close();
                 return;
               }
@@ -516,6 +524,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
 
               if ((needPcm || needWaterfall || needWsjtx) && playbackNodeRef.current) {
                 playbackNodeRef.current.port.postMessage({ type: 'pcm', pcm: float32Data });
+              }
+              if (needRecord) {
+                pushRxAudio(float32Data);
               }
               if (needCw) {
                 cwDecoderRef.current!.processSamples(float32Data);

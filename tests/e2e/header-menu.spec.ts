@@ -8,7 +8,7 @@ test.describe('Top bar controls', () => {
       await page.goto('/');
 
       const header = page.locator('header').first();
-      for (const name of ['Settings', 'Edit Layout']) {
+      for (const name of ['Settings', 'Edit Layout', 'Notes and changelog']) {
         await expect(header.getByRole('button', { name, exact: true })).toBeVisible();
       }
       await expect(header.getByRole('button', { name: /^(Dis)?[Cc]onnect$/ })).toBeVisible();

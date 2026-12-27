@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AudioFeedHeaderActions } from "./AudioFeedPanel";
 import { getNotch, resetNotchForTests } from "../utils/notchFilter";
+import { getVolume } from "../utils/playbackVolume";
+import { getRxRecording, stopRxRecording } from "../utils/rxRecorder";
 
 afterEach(() => {
   cleanup();
@@ -27,5 +29,38 @@ describe("AudioFeedHeaderActions notch button", () => {
     fireEvent.click(button);
     expect(getNotch().enabled).toBe(true);
     expect(button.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+const joined = {
+  variant: "compact" as const, socket: null, audioStatus: "playing" as const, localAudioReady: true,
+  audioWasRestarted: false,
+  audioSettings: { inputDevice: "", outputDevice: "", inboundEnabled: true, outboundEnabled: false, backendLockedToAdmin: false },
+  inboundMuted: false, setInboundMuted: noop, outboundMuted: true, setOutboundMuted: noop,
+  handleJoinAudio: noop, setIsAudioSettingsOpen: noop,
+};
+
+describe("AudioFeedHeaderActions volume and recording", () => {
+  afterEach(() => stopRxRecording());
+
+  it("sets the headphone volume", () => {
+    render(<AudioFeedHeaderActions {...joined} />);
+    fireEvent.change(screen.getByTestId("headphone-volume"), { target: { value: "60" } });
+    expect(getVolume()).toBe(0.6);
+  });
+
+  it("starts and stops a recording", () => {
+    render(<AudioFeedHeaderActions {...joined} />);
+    const button = screen.getByTestId("record-rx");
+    fireEvent.click(button);
+    expect(getRxRecording().recording).toBe(true);
+    expect(button.textContent).toBe("0:00");
+    fireEvent.click(button);
+    expect(getRxRecording().recording).toBe(false);
+  });
+
+  it("cannot record until backend audio is playing", () => {
+    render(<AudioFeedHeaderActions {...joined} audioStatus="stopped" />);
+    expect((screen.getByTestId("record-rx") as HTMLButtonElement).disabled).toBe(true);
   });
 });
