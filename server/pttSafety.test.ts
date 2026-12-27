@@ -40,7 +40,7 @@ function setup({ delay = 5, rigNumber = "1", failReleases = 0 } = {}) {
     },
   });
   const emit = vi.fn();
-  const ctx = createInitialContext({ emit, to: () => ({ emit }) } as never, "/base", dir);
+  const ctx = createInitialContext({ emit, to: () => ({ emit }), sockets: { adapter: { rooms: new Map() } } } as never, "/base", dir);
   ctx.rigSocket = rigSocket as never;
   ctx.isConnected = true;
   ctx.audioStatus = "playing";

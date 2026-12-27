@@ -4,7 +4,7 @@ import type { GGMorseDecoder } from "../ggmorseDecoder";
 import type { Ft8Decoder } from "../ft8Decoder";
 import { micLevel } from "../components/MicLevelMeter";
 import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevices } from "../utils";
-import { txMonitorGain } from "../utils/txMonitor";
+import { useTxMonitor } from "./useTxMonitor";
 
 let audioVerbose = false;
 let wsjtxAudioVerbose = false;
@@ -48,13 +48,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   });
   const [outboundMuted, setOutboundMuted] = useState(true);
   const [localAudioReady, setLocalAudioReady] = useState(false);
-  // Hearing your own mic on headphones. Deliberately not saved, and switched off again whenever
-  // the sound devices change: unplugged headphones would put it on the speakers, next to the mic.
-  const [txMonitor, setTxMonitor] = useState(false);
-  const [txMonitorVolume, setTxMonitorVolume] = useState(0.5);
-  const [monitorPtt, setMonitorPtt] = useState(false);
-  const monitorGainRef = useRef<GainNode | null>(null);
-  const monitorLevelRef = useRef(0);
+  /** The captured mic, for the TX monitor. */
+  const [micStream, setMicStream] = useState<MediaStream | null>(null);
   const [audioWasRestarted, setAudioWasRestarted] = useState(false);
   const [isBackendEngineCollapsed, setIsBackendEngineCollapsed] = useState(false);
   // Set once the user manually re-expands the Backend Audio Engine section
@@ -140,32 +135,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     });
   }, []);
 
-  monitorLevelRef.current = txMonitorGain({ enabled: txMonitor, ptt: monitorPtt, micMuted: outboundMuted, volume: txMonitorVolume });
-  useEffect(() => {
-    if (monitorGainRef.current) monitorGainRef.current.gain.value = monitorLevelRef.current;
-  }, [txMonitor, monitorPtt, outboundMuted, txMonitorVolume]);
-
-  useEffect(() => {
-    if (!socket) return;
-    const onStatus = (status: { ptt?: boolean }) => setMonitorPtt(!!status?.ptt);
-    const onDisconnect = () => setMonitorPtt(false);
-    socket.on("rig-status", onStatus);
-    socket.on("rig-disconnected", onDisconnect);
-    socket.on("disconnect", onDisconnect);
-    return () => {
-      socket.off("rig-status", onStatus);
-      socket.off("rig-disconnected", onDisconnect);
-      socket.off("disconnect", onDisconnect);
-    };
-  }, [socket]);
-
-  useEffect(() => {
-    const off = () => setTxMonitor(false);
-    navigator.mediaDevices?.addEventListener("devicechange", off);
-    return () => navigator.mediaDevices?.removeEventListener("devicechange", off);
-  }, []);
-
-  useEffect(() => { setTxMonitor(false); }, [localAudioSettings.outputDevice]);
+  const { txMonitor, setTxMonitor, txMonitorVolume, setTxMonitorVolume } =
+    useTxMonitor({ socket, micStream, micMuted: outboundMuted, outputDevice: localAudioSettings.outputDevice });
 
   // Enumerate browser-side local audio devices.
   // getUserMedia is only requested once, on mount — per spec (Chrome 86+),
@@ -371,10 +342,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       captureNodeRef.current.disconnect();
       captureNodeRef.current = null;
     }
-    if (monitorGainRef.current) {
-      monitorGainRef.current.disconnect();
-      monitorGainRef.current = null;
-    }
+    setMicStream(null);
     micLevelRef.current = null;
   }, []);
 
@@ -763,6 +731,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
         }
       }
       micStreamRef.current = stream;
+      setMicStream(stream);
       const source = ctx.createMediaStreamSource(stream);
 
       try {
@@ -846,11 +815,6 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       silentGain.gain.value = 0;
       captureNode.connect(silentGain);
       silentGain.connect(ctx.destination);
-      const monitorGain = ctx.createGain();
-      monitorGain.gain.value = monitorLevelRef.current;
-      source.connect(monitorGain);
-      monitorGain.connect(ctx.destination);
-      monitorGainRef.current = monitorGain;
     } catch (err) {
       console.error("Error starting mic capture:", err);
     }
