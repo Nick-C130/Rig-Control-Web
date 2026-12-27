@@ -6,6 +6,9 @@ import { cn } from "../utils";
 import type { RigStatus } from "../types";
 import PanelChrome from "../components/PanelChrome";
 import ContactMap from "../components/ContactMap";
+import ParkMap from "../components/ParkMap";
+import ParksDialog from "../components/ParksDialog";
+import { useParkSuggestions, type Park } from "../hooks/useParks";
 import { useParkLocation } from "../hooks/useParkLocation";
 import { placeContact } from "../utils/contactMap";
 import { gridToLatLon } from "../utils/propagation";
@@ -22,7 +25,7 @@ const input =
 const button =
   "px-2 py-1 rounded border border-line text-[0.625rem] font-bold uppercase tracking-wide text-muted hover:text-ink hover:border-line-strong disabled:opacity-40";
 
-type Request = (event: string, data?: unknown) => Promise<LogReply>;
+type Request = (event: string, data?: unknown, timeoutMs?: number) => Promise<LogReply>;
 
 function Field({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
@@ -30,6 +33,31 @@ function Field({ label, className, children }: { label: string; className?: stri
       <span className="text-[0.5625rem] uppercase tracking-wider font-bold text-muted">{label}</span>
       {children}
     </label>
+  );
+}
+
+/** The name of the park entered, or while a name is typed, the parks it could be. */
+function ParkHint({ value, grid, request, onPick }: {
+  value: string;
+  grid: string;
+  request: Request;
+  onPick: (park: Park) => void;
+}) {
+  const { park, matches } = useParkSuggestions(value, grid, request);
+  if (park) return <span className="text-[0.625rem] text-muted truncate" data-testid="park-name">{park.name}</span>;
+  if (!matches.length) return null;
+  return (
+    <ul className="max-h-32 overflow-y-auto custom-scrollbar rounded border border-line" data-testid="park-matches">
+      {matches.map((p) => (
+        <li key={p.ref}>
+          {/* Keeps the field focused, so its half-typed name is not saved first. */}
+          <button type="button" className="w-full text-left px-1.5 py-0.5 text-[0.6875rem] hover:bg-ink/5"
+            onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(p)}>
+            <span className="font-mono font-bold">{p.ref}</span> {p.name}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -294,7 +322,7 @@ export default function LogbookPanel({ socket, status, connected }: {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"setup" | "pota" | null>(null);
+  const [dialog, setDialog] = useState<"setup" | "pota" | "parks" | null>(null);
   const [lookup, setLookup] = useState<{ call: string; name: string; grid: string; workedBefore: boolean; dxcc: string } | null>(null);
   const [spotNote, setSpotNote] = useState("");
   const callRef = useRef<HTMLInputElement>(null);
@@ -322,7 +350,7 @@ export default function LogbookPanel({ socket, status, connected }: {
   const found = lookup && lookup.call === call ? lookup : null;
   const name = draft.name ?? found?.name ?? "";
   // Their park says where they are better than the callbook's home address does.
-  const parkGrid = useParkLocation(parseParks(draft.theirPark)[0] ?? "");
+  const parkGrid = useParkLocation(parseParks(draft.theirPark)[0] ?? "", request);
   const grid = draft.grid ?? (parkGrid || found?.grid || "");
 
   const hasToken = !!state?.wavelog.hasToken;
@@ -493,6 +521,7 @@ export default function LogbookPanel({ socket, status, connected }: {
     return at && { ...at, rstSent: focusSent, rstRcvd: focusRcvd };
   }, [entering, call, grid, focusSent, focusRcvd]);
   const [showMap, setShowMap] = useState(() => localStorage.getItem("log-map") !== "off");
+  const [mapView, setMapView] = useState<"contacts" | "parks">("contacts");
   const toggleMap = () => {
     localStorage.setItem("log-map", showMap ? "off" : "on");
     setShowMap(!showMap);
@@ -641,6 +670,11 @@ export default function LogbookPanel({ socket, status, connected }: {
             </Field>
           </div>
 
+          <ParkHint value={parkDraft ?? myPark} grid={myGrid} request={request} onPick={(p) => {
+            setParkDraft(null);
+            void request("log:set-station", { myPark: p.ref });
+          }} />
+
           <form onSubmit={submit} className="space-y-2" data-testid="log-form">
             <div className="grid grid-cols-4 gap-2">
               <Field label="Callsign" className="col-span-2">
@@ -677,6 +711,10 @@ export default function LogbookPanel({ socket, status, connected }: {
                 <input className={cn(input, "uppercase")} data-testid="log-their-grid" maxLength={8} value={grid}
                   onChange={(e) => setDraft({ ...draft, grid: e.target.value })} />
               </Field>
+              <div className="col-span-4 empty:hidden flex flex-col">
+                <ParkHint value={draft.theirPark} grid={myGrid} request={request}
+                  onPick={(p) => setDraft((d) => ({ ...d, theirPark: p.ref }))} />
+              </div>
               <Field label="Comment" className="col-span-3">
                 <input className={input} data-testid="log-comment" value={draft.comment}
                   onChange={(e) => setDraft({ ...draft, comment: e.target.value })} />
@@ -730,6 +768,9 @@ export default function LogbookPanel({ socket, status, connected }: {
             <button type="button" className={button} onClick={toggleMap} data-testid="log-map-toggle" aria-pressed={showMap}>
               Map
             </button>
+            <button type="button" className={button} onClick={() => setDialog("parks")} data-testid="log-parks">
+              Parks
+            </button>
             <button type="button" className={button} onClick={() => void spotMe()} title="Copy your frequency and mode, and open pota.app">
               Spot me
             </button>
@@ -752,9 +793,23 @@ export default function LogbookPanel({ socket, status, connected }: {
 
           {showMap && (
             <>
-              <ContactMap home={home} contacts={mapped.contacts} focus={focus} />
-              {mapped.missing > 0 && (
-                <p className="text-[0.625rem] text-muted">{mapped.missing} without a position</p>
+              <div className="flex gap-1">
+                {(["contacts", "parks"] as const).map((view) => (
+                  <button key={view} type="button" className={cn(button, mapView === view && "text-ink border-emerald-500")}
+                    aria-pressed={mapView === view} data-testid={`log-map-${view}`} onClick={() => setMapView(view)}>
+                    {view}
+                  </button>
+                ))}
+              </div>
+              {mapView === "parks" ? (
+                <ParkMap socket={socket} request={request} myPark={park} myGrid={myGrid} />
+              ) : (
+                <>
+                  <ContactMap home={home} contacts={mapped.contacts} focus={focus} />
+                  {mapped.missing > 0 && (
+                    <p className="text-[0.625rem] text-muted">{mapped.missing} without a position</p>
+                  )}
+                </>
               )}
             </>
           )}
@@ -795,6 +850,12 @@ export default function LogbookPanel({ socket, status, connected }: {
         </>
       )}
 
+      {dialog === "parks" && (
+        <Dialog title="Parks" onClose={() => setDialog(null)}>
+          <ParksDialog socket={socket} request={request} canConfigure={canConfigure}
+            place={park || myGrid} inputClass={input} buttonClass={button} />
+        </Dialog>
+      )}
       {dialog === "setup" && state && (
         <SetupDialog state={state} canConfigure={canConfigure} request={request} onClose={() => setDialog(null)} />
       )}
