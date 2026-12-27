@@ -2,6 +2,7 @@ import { chromium } from '@playwright/test';
 import { AUTH_STATE_PATH, BASE_URL } from '../../playwright.config.ts';
 import { startSolarFixtureServer } from '../fixtures/solar-fixture-server.ts';
 import { startUpdateFixtureServer } from '../fixtures/update-fixture-server.ts';
+import { startParksFixtureServer } from '../fixtures/parks-fixture-server.ts';
 import { startAudioLoopback } from '../fixtures/audio-loopback.ts';
 import { routeSpots } from '../fixtures/spot-fixtures.ts';
 
@@ -20,6 +21,7 @@ export default async function globalSetup() {
   await startSolarFixtureServer();
   // Stand-in for the GitHub releases API (#139); defaults to "you are current" so no spec sees a notice.
   await startUpdateFixtureServer();
+  await startParksFixtureServer();
 
   // Gives server/audio.ts's naudiodon a real device to open — see
   // tests/fixtures/audio-loopback.ts. Only needs to exist by the time a

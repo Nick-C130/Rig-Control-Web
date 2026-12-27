@@ -2,6 +2,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { defineConfig, devices } from '@playwright/test';
 import { SOLAR_FIXTURE_HAMQSL_URL, SOLAR_FIXTURE_KC2G_URL } from './tests/fixtures/solar-fixture-server.ts';
+import { CAPAD_FIXTURE_URL, PARKS_FIXTURE_URL } from './tests/fixtures/parks-fixture-server';
 import { UPDATE_FIXTURE_URL } from './tests/fixtures/update-fixture-server.ts';
 import { ensureFakeVideoFixture } from './tests/fixtures/fake-video.ts';
 import { ensureFakeToneFixture, ensureFakeMorseFixture } from './tests/fixtures/fake-audio-wav.ts';
@@ -155,6 +156,8 @@ export default defineConfig({
       // The update check (#139) is server-side, so page.route can't mock it; point it at the fixture
       // and drop the manual-check throttle so a spec can re-check on demand.
       RCW_PSK_URL: 'mqtt://127.0.0.1:1',
+      RCW_PARKS_URL: PARKS_FIXTURE_URL,
+      RCW_CAPAD_URL: CAPAD_FIXTURE_URL,
       RCW_UPDATE_CHECK_URL: UPDATE_FIXTURE_URL,
       RCW_UPDATE_CHECK_MIN_GAP_MS: '0',
     },

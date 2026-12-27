@@ -27,6 +27,7 @@ import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
 import { createLogbook } from "./server/logbook.ts";
+import { createParks } from "./server/parks.ts";
 import { createBandPicker } from "./server/bandpicker/recorder.ts";
 import { createVoiceFill } from "./server/voiceFill.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
@@ -180,6 +181,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
 
   // Local QSO log, Wavelog sync and radio-state push
   const logbook = createLogbook(ctx, dataDir);
+  const parks = createParks(ctx, dataDir);
   logbook.start();
   const bandPicker = createBandPicker(ctx, dataDir, logbook);
   const voiceFill = createVoiceFill(ctx, dataDir);
@@ -307,6 +309,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerAdminHandlers(socket, ctx);
     logbook.register(socket);
     voiceFill.register(socket);
+    parks.register(socket);
     bandPicker.register(socket);
     registerDiagnosticsHandlers(socket, ctx);
     registerSettingsHandlers(
