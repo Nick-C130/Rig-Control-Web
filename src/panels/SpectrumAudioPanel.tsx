@@ -3,9 +3,9 @@ import { RefreshCw, Settings, Waves, X } from "lucide-react";
 import PanelChrome from "../components/PanelChrome";
 import { COLORMAPS, COLORMAP_NAMES } from "../utils/spectrumColors";
 import { scrollCanvasDown } from "../utils";
-import { lsGet, lsSet, drawDbGridLines, drawFilledSpectrumLine, paintWaterfallRow, paintWaterfallFull } from "../utils/spectrumCanvas";
+import { lsGet, lsSet, drawDbGridLines, drawFilledSpectrumLine, paintWaterfallRow, paintWaterfallFull, TX_MARK } from "../utils/spectrumCanvas";
 import { useAutoLevel } from "../hooks/useAutoLevel";
-import { scopesFrozen } from "../utils/txGate";
+import { scopesFrozen, txCount } from "../utils/txGate";
 import type { AutoLevelOptions } from "../utils/autoLevel";
 import { averagePowerFrames, binAveragePower, dbToPower, flattenLinearDetrend } from "../utils/wsjtxWaterfall";
 
@@ -20,6 +20,8 @@ const LIVE_FRAME_INTERVAL_MS = 66;
 // With no audio to draw, only check back occasionally.
 const NO_AUDIO_RETRY_MS = 500;
 const LS_PREFIX = "spectrum-audio-";
+// A fixed span, so the frequency scale stays put when the radio's mode or filter changes.
+const DEFAULT_BW = "3000";
 
 // "WSJT-X" waterfall mode fixed preset — mimics WSJT-X's default Wide Graph
 // settings (Bins/Pixel 4, N Avg 2, Flatten on). WSJTX_MEASUREMENT_INTERVAL_MS
@@ -124,6 +126,7 @@ function SpectrumAudioPanel({
   const freqDataBufRef = useRef<Float32Array | null>(null);
   const prevDisplayBwRef = useRef<number>(0);
   const prevWaterfallModeRef = useRef<string>("live");
+  const markedTxRef = useRef(txCount());
 
   // "wsjtx" mode accumulators: power-domain sum for the in-progress ~500ms
   // measurement window, plus up to WSJTX_N_AVG completed measurements
@@ -135,7 +138,7 @@ function SpectrumAudioPanel({
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [colorMapId, setColorMapId] = useState(() => lsGet(lsKey("colormap"), "classic"));
-  const [bwOverride, setBwOverride] = useState<string>(() => lsGet(lsKey("bwOverride"), "auto"));
+  const [bwOverride, setBwOverride] = useState<string>(() => lsGet(lsKey("bwOverride"), DEFAULT_BW));
   const [waterfallMode, setWaterfallMode] = useState<"live" | "wsjtx">(
     () => (lsGet(lsKey("waterfallMode"), "live") === "wsjtx" ? "wsjtx" : "live")
   );
@@ -199,6 +202,21 @@ function SpectrumAudioPanel({
     let wfPainted = false;
     let fftSizeApplied = false;
 
+    // A line across the waterfall where transmit was: no rows are added while keyed.
+    const markTx = () => {
+      const count = txCount();
+      const wfCanvas = waterfallCanvasRef.current;
+      if (count === markedTxRef.current || !wfCanvas) return;
+      markedTxRef.current = count;
+      const rows = Math.max(2, Math.round(2 * (window.devicePixelRatio || 1)));
+      waterfallLinesRef.current = [...Array(rows).fill(TX_MARK), ...waterfallLinesRef.current].slice(0, WATERFALL_MAX_LINES);
+      const wfCtx = wfCanvas.getContext("2d");
+      if (!wfCtx || !wfPainted) return; // the full repaint will include it
+      const rowBuf = new Uint32Array(wfCanvas.width);
+      paintWaterfallRow(rowBuf, TX_MARK, 0, wfCanvas.width, db => db, 0, 1, colorMap);
+      for (let i = 0; i < rows; i++) scrollCanvasDown(wfCtx, wfCanvas.width, wfCanvas.height, rowBuf);
+    };
+
     const draw = () => {
       const analyser = analyserNodeRef.current;
       const specCanvas = spectrumCanvasRef.current;
@@ -217,6 +235,8 @@ function SpectrumAudioPanel({
         if (analyser.fftSize !== desiredFftSize) analyser.fftSize = desiredFftSize;
         fftSizeApplied = true;
       }
+
+      markTx();
 
       // Held while transmitting: no new rows, and auto floor/ceiling learns nothing from TX audio.
       if (scopesFrozen()) {

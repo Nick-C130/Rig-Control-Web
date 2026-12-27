@@ -56,6 +56,10 @@ export function drawFilledSpectrumLine(
   ctx.stroke();
 }
 
+/** A waterfall row with no data: drawn as a solid red line to show where transmit was. */
+export const TX_MARK = new Float32Array(0);
+export const TX_MARK_PIXEL = 0xff4444ef; // ABGR: red
+
 // Writes exactly `w` pixels into rowBuf (a Uint32Array, or a subarray view into a larger
 // ImageData buffer for the full-repaint case). effectiveLength is the divisor for `step` —
 // a caller passes its full row length to display the whole row, or a sub-range (e.g. a
@@ -70,6 +74,7 @@ export function paintWaterfallRow(
   effCeiling: number,
   colorMap: Uint32Array,
 ): void {
+  if (line.length === 0) { rowBuf.fill(TX_MARK_PIXEL, 0, w); return; }
   const step = effectiveLength / w;
   for (let col = 0; col < w; col++) {
     const idx = Math.min(effectiveLength - 1, Math.floor(col * step));
