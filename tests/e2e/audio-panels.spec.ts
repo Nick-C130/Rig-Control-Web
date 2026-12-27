@@ -241,7 +241,8 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
     await page.getByRole('button', { name: 'Start Backend Audio', exact: true }).click();
     await page.locator('button:has(svg.lucide-x)').first().click();
     const join = page.getByTitle('Join the active audio session');
-    if (await join.isVisible().catch(() => false)) await join.click();
+    // The app usually joins by itself, taking the button away mid-click.
+    await join.click({ timeout: 2_000 }).catch(() => {});
     await expect(page.getByTitle('Mute Inbound Audio')).toBeEnabled({ timeout: 15_000 });
     // Muted, so this also shows that an armed recorder still gets the audio.
     await page.getByTitle('Mute Inbound Audio').click();
