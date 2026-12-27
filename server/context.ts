@@ -75,6 +75,8 @@ export interface RigCommandEntry {
   /** CW key-down/key-up edge. Kept FIFO among themselves (a `T 0` must never overtake the `T 1`
    *  before it) while still jumping ahead of polling; see sendToRig(). */
   cw?: boolean;
+  /** A band-scan step; dropped if the scan stops before it is sent. */
+  scan?: boolean;
 }
 
 export interface ServerContext {
@@ -361,6 +363,8 @@ export interface ServerContext {
   cwKeyLockedOut: boolean;
   cwStuckKeyTimer: ReturnType<typeof setTimeout> | null;
   cwIsKeying: boolean;
+  /** Band scan in progress (server/scan.ts). */
+  scan: import("./scan.ts").ScanJob | null;
   cwIdleTimer: ReturnType<typeof setTimeout> | null;
   cwPaddleBuffer: CwPaddleEvent[];
   cwPlayheadDit: boolean;
@@ -635,6 +639,7 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
     cwKeyLockedOut: false,
     cwStuckKeyTimer: null,
     cwIsKeying: false,
+    scan: null,
     cwIdleTimer: null,
     cwPaddleBuffer: [],
     cwPlayheadDit: false,

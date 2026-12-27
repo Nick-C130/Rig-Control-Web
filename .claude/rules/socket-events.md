@@ -42,3 +42,5 @@ Per-message deflate compression (`perMessageDeflate: false`) is explicitly disab
 - `rig-extra-capabilities` — `{ funcs: string[], levels: Record<name, {min,max,step}>, ctcssTones: number[] }` (tenths of Hz), sent on capability probe and to late joiners; drives the configurable Controls/RF Levels items
 - `debug-flags` — Mirrors server `--debug-*` flags as a `DebugFlags` object to browser clients
 - Transmit audio level: `get-output-volume` / `set-output-volume` (0..1, software gain in `server/audio.ts`, no engine restart), answered by `output-volume`
+
+- Band scan (`server/scan.ts`): client sends `scan:start` `{from, to, step, direction, threshold}`, `scan:stop`, `scan:get`; server sends `scan:state` `{direction, ended}`.

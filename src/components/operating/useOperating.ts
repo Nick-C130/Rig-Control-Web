@@ -35,6 +35,7 @@ interface Options {
 export function useOperating(o: Options): OperatingContextValue {
   const [licenceSettings, setLicenceSettings] = useStoredState(o.callsign, "licence-settings", DEFAULT_LICENCE);
   const [presets, setPresets] = useStoredState<Preset[]>(o.callsign, "freq-presets", DEFAULT_PRESETS);
+  const [scanLevel, setScanLevel] = useStoredState(o.callsign, "scan-level", -24);
   const recallBand = useBandMemory(o.callsign, o.connected, o.frequency, o.mode, o.statusStamp);
   const macros = useTxMacros({ socket: o.socket, callsign: o.callsign, connected: o.connected, mode: o.mode, park: o.park });
 
@@ -77,6 +78,8 @@ export function useOperating(o: Options): OperatingContextValue {
     goToBand,
     presets,
     setPresets,
+    scanLevel,
+    setScanLevel,
     macros,
   };
 }
