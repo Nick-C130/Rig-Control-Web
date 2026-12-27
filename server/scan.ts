@@ -18,6 +18,11 @@ const CLIMB_HZ = 2000;
 /** Difference between the dial and the last step that means someone else moved it. */
 const MOVED_HZ = 10;
 const S_FLOOR = -54;
+/**
+ * rigctld answers a read from its cache for about a second after a write, which is longer than a
+ * step, so a turn of the dial would not be seen. The cache is off while scanning.
+ */
+const cacheBefore = new WeakMap<ServerContext, number>();
 
 /** Client events that key the radio, retune it or take it away. */
 const STOPPING_EVENTS = new Set([
@@ -78,7 +83,7 @@ export async function runScan(ctx: ServerContext, job: ScanJob, settleMs = SCAN_
     const hz = await readHz();
     if (!alive()) return false;
     if (ptt || appTransmitting(ctx)) return stopScan(ctx, "tx"), false;
-    if (Math.abs(hz - job.hz) > MOVED_HZ) return stopScan(ctx, "dial"), false;
+    if (Math.abs(hz - job.hz) >= MOVED_HZ) return stopScan(ctx, "dial"), false;
     return true;
   };
 
@@ -107,6 +112,11 @@ export async function runScan(ctx: ServerContext, job: ScanJob, settleMs = SCAN_
   };
 
   try {
+    // 0 means an earlier scan turned it off and has not put it back yet.
+    const cacheMs = Number(await read("get_cache").catch(() => ""));
+    if (cacheMs > 0) cacheBefore.set(ctx, cacheMs);
+    await read("set_cache 0").catch((err) => console.warn("[RIG] Could not turn the rigctld cache off:", err));
+    if (!alive()) return;
     job.hz = await readHz();
     let skip = (await signal()) >= job.threshold ? Math.ceil(SKIP_HZ / job.step) : 0;
 
@@ -140,6 +150,9 @@ export async function runScan(ctx: ServerContext, job: ScanJob, settleMs = SCAN_
       console.warn("[RIG] Scan failed:", err);
       stopScan(ctx, "error");
     }
+  } finally {
+    const restore = cacheBefore.get(ctx);
+    if (restore && !ctx.scan) await read(`set_cache ${restore}`).catch(() => {});
   }
 }
 

@@ -5,6 +5,10 @@ Newest first. The app shows this under **What's new**.
 ## 27 December 2026
 
 - Forecast map in the Propagation panel: coverage areas for each band and hour, and a click anywhere graphs the signal there over the next 24 hours.
+- Arrow keys tune the radio: left and right by the selected step, up and down by the next bigger one.
+- Saved frequencies (Presets) can carry a note, and are kept through restarts. Saving one now works in the desktop app.
+- The RF Level slider moves in even 5% steps.
+- A band scan now stops when you turn the radio's own dial.
 - Headphone or speaker volume slider and a Rec button for receive audio in the Audio Feed.
 - The audio waterfall keeps a fixed 0 to 3 kHz scale and marks each transmission with a red line.
 - Notes and What's new: jot requests and field notes in the app, then copy or download them.

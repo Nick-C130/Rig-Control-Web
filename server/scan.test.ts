@@ -3,7 +3,7 @@ import { createTestContext, createServerSocket } from "../tests/helpers/serverCo
 import { parseScanRequest, registerScanHandlers, runScan, stopScan, type ScanJob } from "./scan.ts";
 
 const radio = vi.hoisted(() => ({
-  hz: 7_080_000, ptt: "0", sent: [] as string[],
+  hz: 7_080_000, ptt: "0", cacheMs: 1000, sent: [] as string[],
   strength: (_hz: number): number => -54,
   onSet: (_hz: number) => {},
 }));
@@ -11,6 +11,8 @@ const radio = vi.hoisted(() => ({
 vi.mock("./rigComm.ts", () => ({
   sendToRig: async (_ctx: unknown, cmd: string) => {
     radio.sent.push(cmd);
+    if (cmd === "get_cache") return String(radio.cacheMs);
+    if (cmd.startsWith("set_cache ")) { radio.cacheMs = Number(cmd.slice(10)); return ""; }
     if (cmd === "t") return radio.ptt;
     if (cmd === "f") return String(radio.hz);
     if (cmd.startsWith("F ")) { radio.hz = Number(cmd.slice(2)); radio.onSet(radio.hz); return ""; }
@@ -20,7 +22,7 @@ vi.mock("./rigComm.ts", () => ({
 }));
 
 function setup(job: Partial<ScanJob> = {}) {
-  Object.assign(radio, { hz: 7_080_000, ptt: "0", sent: [], strength: () => -54, onSet: () => {} });
+  Object.assign(radio, { hz: 7_080_000, ptt: "0", cacheMs: 1000, sent: [], strength: () => -54, onSet: () => {} });
   const { ctx, emitted } = createTestContext({ isConnected: true });
   ctx.scan = { owner: "socket-1", from: 7_080_000, to: 7_090_000, step: 1000, direction: 1, threshold: -24, hz: 0, ...job };
   const ended = () => emitted.filter((e) => e.event === "scan:state").map((e) => e.args[0].ended).filter(Boolean);
@@ -69,6 +71,15 @@ describe("band scan", () => {
     expect(tunes()).toHaveLength(1);
     expect(radio.hz).toBe(7_200_000);
     expect(ended()).toEqual(["dial"]);
+  });
+
+  it("reads the dial from the radio, not rigctld's cache, and puts the cache back", async () => {
+    const { ctx } = setup({ to: 7_082_000 });
+    const during: number[] = [];
+    radio.onSet = () => { during.push(radio.cacheMs); if (during.length === 2) stopScan(ctx); };
+    await runScan(ctx, ctx.scan!, 0);
+    expect(during).toEqual([0, 0]);
+    expect(radio.cacheMs).toBe(1000);
   });
 
   it("ends before a key-down is handled, and drops a step still queued", () => {
