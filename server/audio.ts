@@ -429,14 +429,20 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
     await new Promise<void>(resolve => setTimeout(resolve, wait));
   }
 
+  // Giving up here must leave "stopped": a client left on "cooldown" has Start and Stop both disabled.
+  const giveUp = () => {
+    ctx.audioStatus = "stopped";
+    ctx.io.emit("audio-status", ctx.audioStatus);
+  };
+
   if (!ctx.isAudioEngineReady) {
     console.warn("[AUDIO] Cannot start audio: Audio engine is not ready.");
-    return;
+    return giveUp();
   }
 
   if (!ctx.audioSettings.inputDevice && !ctx.audioSettings.outputDevice) {
     console.warn("[AUDIO] Cannot start audio: No devices selected.");
-    return;
+    return giveUp();
   }
 
   try {
@@ -448,7 +454,7 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
     vlog("[AUDIO] Opus encoder/decoder initialized at 48000Hz Mono.");
   } catch (err) {
     console.error("[AUDIO] Failed to initialize Opus:", err);
-    return;
+    return giveUp();
   }
 
   if (ctx.audioSettings.inputDevice) {
