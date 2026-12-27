@@ -1,9 +1,10 @@
 import { useCallback, useMemo } from "react";
 import type { Socket } from "socket.io-client";
 import {
-  DEFAULT_PRESETS, powerLimitWatts, privilegeWarnings, supportedMode, type Band, type LicenceClass, type Preset,
+  powerLimitWatts, privilegeWarnings, supportedMode, type Band, type LicenceClass,
 } from "../../utils/bandPlan";
 import { useStoredState } from "../../hooks/useStoredState";
+import { usePresets } from "../../hooks/usePresets";
 import { useBandMemory } from "../../hooks/useBandMemory";
 import { useTxMacros } from "../../hooks/useTxMacros";
 import type { LicenceSettings, OperatingContextValue } from "./OperatingContext";
@@ -34,7 +35,7 @@ interface Options {
 /** State behind the tools under the VFO; App provides it through OperatingContext. */
 export function useOperating(o: Options): OperatingContextValue {
   const [licenceSettings, setLicenceSettings] = useStoredState(o.callsign, "licence-settings", DEFAULT_LICENCE);
-  const [presets, setPresets] = useStoredState<Preset[]>(o.callsign, "freq-presets", DEFAULT_PRESETS);
+  const [presets, setPresets] = usePresets(o.socket, o.callsign);
   const [scanLevel, setScanLevel] = useStoredState(o.callsign, "scan-level", -24);
   const recallBand = useBandMemory(o.callsign, o.connected, o.frequency, o.mode, o.statusStamp);
   const macros = useTxMacros({ socket: o.socket, callsign: o.callsign, connected: o.connected, mode: o.mode, park: o.park });

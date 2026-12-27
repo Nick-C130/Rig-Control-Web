@@ -37,6 +37,7 @@ import { useSolarData } from "./hooks/useSolarData";
 import { useRigctld } from "./hooks/useRigctld";
 import { useCWKeyer } from "./hooks/useCWKeyer";
 import { usePttHotkey } from "./hooks/usePttHotkey";
+import { useArrowTune } from "./hooks/useArrowTune";
 import { useVideoStream } from "./hooks/useVideoStream";
 import { useAudio } from "./hooks/useAudio";
 import { useRigControl } from "./hooks/useRigControl";
@@ -402,6 +403,7 @@ export default function App() {
     handleConnect,
     handleSetFreq,
     adjustVfoFrequency,
+    moveVfo,
     handleSetMode,
     handleSetBw,
     handleSetPTT,
@@ -793,6 +795,11 @@ export default function App() {
 
   const isTransmitting = connected && (status.ptt || cwKeyActive || !!operating.macros.cwSending);
   useLayoutEffect(() => { setTransmitting(isTransmitting); }, [isTransmitting]);
+  useArrowTune(
+    effectivelyConnected && !isTransmitting && (status.vfo === "VFOA" || status.vfo === "VFOB"),
+    vfoStep,
+    deltaHz => moveVfo(status.vfo === "VFOB" ? "B" : "A", deltaHz),
+  );
 
   // ── Auth gates ────────────────────────────────────────────────────────────
   if (authState === "unknown") {

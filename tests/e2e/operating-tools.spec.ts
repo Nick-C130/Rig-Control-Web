@@ -74,6 +74,29 @@ test.describe('Operating tools', () => {
       await tools.getByRole('button', { name: 'FT8 40', exact: true }).click();
       await expect(frequency).toHaveValue('7.074000');
 
+      // A saved frequency and its note are kept by the server, so they are there after a reload.
+      await tools.getByRole('button', { name: '+ Save current' }).click();
+      await tools.getByLabel('Preset name').fill('Test net');
+      await tools.getByLabel('Note').fill('Sundays at eight');
+      await tools.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.evaluate(() => Object.keys(localStorage).filter(k => k.endsWith('freq-presets')).forEach(k => localStorage.removeItem(k)));
+      await page.reload();
+      // The server is still connected to the rig.
+      await expect(page.getByTestId('status-bar')).toContainText('Radio connected');
+      await tools.getByRole('button', { name: /Presets/ }).click();
+      await expect(tools.getByTestId('preset-note')).toHaveText('Sundays at eight');
+      await tools.getByRole('button', { name: 'Edit...' }).click();
+      await tools.getByRole('button', { name: 'Delete Test net' }).click();
+      await tools.getByRole('button', { name: 'Done' }).click();
+      await tools.getByRole('button', { name: /Presets/ }).click();
+
+      // Arrow keys: right by the selected step, up by the next one.
+      await tools.locator('xpath=..').getByRole('button', { name: '1k', exact: true }).last().click();
+      await page.keyboard.press('ArrowRight');
+      await expect(frequency).toHaveValue('7.075000');
+      await page.keyboard.press('ArrowUp');
+      await expect(frequency).toHaveValue('7.078000');
+
       // Clicking the middle of the 40 m bar (7.000-7.300) tunes there; the wheel steps from it.
       const bar = page.getByTestId('band-bar-tune');
       const box = (await bar.boundingBox())!;
