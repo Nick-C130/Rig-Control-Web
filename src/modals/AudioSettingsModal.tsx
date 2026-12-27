@@ -1,4 +1,5 @@
 import React from "react";
+import { RAW_MIC } from "../utils/voiceRecord";
 import type { Socket } from "socket.io-client";
 import {
   AlertTriangle,
@@ -168,7 +169,7 @@ function AudioSettingsModal({
                     <button
                       onClick={async () => {
                         try {
-                          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                          const stream = await navigator.mediaDevices.getUserMedia({ audio: RAW_MIC });
                           stream.getTracks().forEach(t => t.stop());
                           const devices = await navigator.mediaDevices.enumerateDevices();
                           setLocalAudioDevices(splitLocalAudioDevices(devices));
@@ -291,7 +292,7 @@ function AudioSettingsModal({
                 )}
                 <p className="text-[0.625rem] text-faint">
                   Plays your mic while you transmit from this device, and the voice clips you send. Plug headphones in first; on speakers it will feed back.
-                  Turns off when sound devices change or the app restarts.
+                  Stays on after a restart; turns off if an output device is unplugged while the app is open.
                 </p>
               </div>
             </div>

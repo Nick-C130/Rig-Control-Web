@@ -31,7 +31,7 @@ function fakeSocket() {
   };
 }
 
-beforeEach(() => { contexts = []; vi.stubGlobal("AudioContext", FakeContext); });
+beforeEach(() => { contexts = []; localStorage.clear(); vi.stubGlobal("AudioContext", FakeContext); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function setup() {
@@ -42,18 +42,19 @@ function setup() {
 }
 
 describe("useTxMonitor", () => {
-  it("plays the mic through a low latency context that only runs while keyed", () => {
+  it("plays the mic through a low latency context that stays running", () => {
     const { socket, hook } = setup();
     expect(contexts).toHaveLength(0);
     act(() => hook.result.current.setTxMonitor(true));
     const [ctx] = contexts;
     expect(ctx.options.latencyHint).toBe("interactive");
-    expect(ctx.state).toBe("suspended");
+    expect(ctx.state).toBe("running");
     socket.fire("rig-status", { ptt: true });
     expect(ctx.state).toBe("running");
     expect(ctx.gains[0].gain.value).toBe(0.5);
     socket.fire("rig-status", { ptt: false });
-    expect(ctx.state).toBe("suspended");
+    expect(ctx.gains[0].gain.value).toBe(0);
+    expect(ctx.suspend).not.toHaveBeenCalled();
     act(() => hook.result.current.setTxMonitor(false));
     expect(ctx.close).toHaveBeenCalled();
     expect(socket.emit).toHaveBeenLastCalledWith("voice-keyer:monitor", false);
@@ -73,6 +74,30 @@ describe("useTxMonitor", () => {
     socket.fire("voice-keyer:state", { playing: null });
     socket.fire("rig-status", { ptt: false });
     expect(ctx.clips[0].stop).toHaveBeenCalled();
-    expect(ctx.state).toBe("suspended");
+  });
+
+  it("remembers the setting, and drops it for the session only when an output disappears", async () => {
+    let outputs = ["default", "headset"];
+    let change = async () => {};
+    vi.stubGlobal("navigator", { mediaDevices: {
+      enumerateDevices: async () => outputs.map(deviceId => ({ kind: "audiooutput", deviceId })),
+      addEventListener: (_e: string, f: () => Promise<void>) => { change = f; },
+      removeEventListener: vi.fn(),
+    } });
+    const first = setup();
+    act(() => { first.hook.result.current.setTxMonitor(true); first.hook.result.current.setTxMonitorVolume(0.8); });
+    first.hook.unmount();
+    const { hook } = setup();
+    expect(hook.result.current.txMonitor).toBe(true);
+    expect(hook.result.current.txMonitorVolume).toBe(0.8);
+
+    await act(async () => {});
+    outputs = ["default", "headset", "hdmi"];
+    await act(() => change());
+    expect(hook.result.current.txMonitor).toBe(true);
+    outputs = ["default"];
+    await act(() => change());
+    expect(hook.result.current.txMonitor).toBe(false);
+    expect(localStorage.getItem("tx-monitor")).toBe("true");
   });
 });

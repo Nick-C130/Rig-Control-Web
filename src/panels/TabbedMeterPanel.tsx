@@ -61,6 +61,7 @@ export interface TabbedMeterHeaderContentProps {
   onToggleBars: () => void;
   isCollapsed: boolean;
   status: RigStatus;
+  hiddenMeters?: string[];
   meterTab: "signal" | "swr" | "alc";
   setMeterTab: React.Dispatch<React.SetStateAction<"signal" | "swr" | "alc">>;
 }
@@ -72,7 +73,10 @@ export function TabbedMeterHeaderContent({
   setMeterTab,
   bars,
   onToggleBars,
+  hiddenMeters = [],
 }: TabbedMeterHeaderContentProps) {
+  const has = (id: string) => !hiddenMeters.includes(id);
+  const shownTab = has(meterTab) ? meterTab : "signal";
   return (
     <div className="flex items-center justify-between w-full pr-2">
       {isCollapsed ? (
@@ -83,36 +87,40 @@ export function TabbedMeterHeaderContent({
               status.ptt ? "text-red-500" : "text-emerald-500"
             )}
           >
-            {status.ptt
+            {status.ptt && has("power")
               ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
               : (status.smeter ?? -54) > 0
               ? `S9+${status.smeter}dB`
               : `S${Math.round(((status.smeter ?? -54) + 54) / 6)}`}
           </span>
-          <span className="text-line-strong">·</span>
-          <span
-            className={cn(
-              "text-sm font-mono font-bold",
-              (status.swr ?? 1) > 3 ? "text-red-500" : "text-amber-500"
-            )}
-          >
-            {(status.swr ?? 1).toFixed(2)}
-          </span>
-          <span className="text-line-strong">·</span>
-          <span className="text-sm font-mono font-bold text-blue-400">
-            {(status.alc ?? 0).toFixed(2)}
-          </span>
+          {has("swr") && (<>
+            <span className="text-line-strong">·</span>
+            <span
+              className={cn(
+                "text-sm font-mono font-bold",
+                (status.swr ?? 1) > 3 ? "text-red-500" : "text-amber-500"
+              )}
+            >
+              {(status.swr ?? 1).toFixed(2)}
+            </span>
+          </>)}
+          {has("alc") && (<>
+            <span className="text-line-strong">·</span>
+            <span className="text-sm font-mono font-bold text-blue-400">
+              {(status.alc ?? 0).toFixed(2)}
+            </span>
+          </>)}
         </div>
       ) : (
         <div className="flex gap-2">
           <MeterStyleButton bars={bars} onToggle={onToggleBars} />
-          {!bars && (["signal", "swr", "alc"] as const).map((m) => (
+          {!bars && (["signal", "swr", "alc"] as const).filter((m) => m === "signal" || has(m)).map((m) => (
             <button
               key={m}
               onClick={() => setMeterTab(m)}
               className={cn(
                 "px-4 py-2 rounded-lg text-xs font-bold uppercase transition-all",
-                meterTab === m
+                shownTab === m
                   ? m === "swr" && (status.swr ?? 1) > 3
                     ? "bg-red-500 text-white"
                     : "bg-emerald-500 text-white"
@@ -121,28 +129,28 @@ export function TabbedMeterHeaderContent({
                   : "text-muted hover:bg-ink/5"
               )}
             >
-              {m === "signal" ? "SIG/PWR" : m.toUpperCase()}
+              {m === "signal" ? (has("power") ? "SIG/PWR" : "SIG") : m.toUpperCase()}
             </button>
           ))}
         </div>
       )}
       {!isCollapsed && !bars && (
         <div className="flex flex-col items-end">
-          {meterTab === "signal" && (
+          {shownTab === "signal" && (
             <span
               className={cn(
                 "text-lg font-mono font-bold",
                 status.ptt ? "text-red-500" : "text-emerald-500"
               )}
             >
-              {status.ptt
+              {status.ptt && has("power")
                 ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
                 : (status.smeter ?? -54) > 0
                 ? `S9+${status.smeter}dB`
                 : `S${Math.round(((status.smeter ?? -54) + 54) / 6)}`}
             </span>
           )}
-          {meterTab === "swr" && (
+          {shownTab === "swr" && (
             <span
               className={cn(
                 "text-lg font-mono font-bold",
@@ -152,7 +160,7 @@ export function TabbedMeterHeaderContent({
               {(status.swr ?? 1).toFixed(2)}
             </span>
           )}
-          {meterTab === "alc" && (
+          {shownTab === "alc" && (
             <span className="text-lg font-mono font-bold text-blue-500">
               {(status.alc ?? 0).toFixed(5)}
             </span>
@@ -207,7 +215,9 @@ export function MeterHistoryChart({
   history,
   meterTab,
   dense = false,
+  hidden = [],
 }: {
+  hidden?: string[];
   status: RigStatus;
   history: any[];
   meterTab: MeterTab;
@@ -219,13 +229,15 @@ export function MeterHistoryChart({
   let lines: ChartLineSpec[];
   let tickDomain: [number, number] = [0, 1];
   let ticks: number[] = [];
+  const shownTab = hidden.includes(meterTab) ? "signal" : meterTab;
 
-  switch (meterTab) {
+  switch (shownTab) {
     case "signal":
       lines = [
         { key: "smeterGraph", domain: [-54, 0], color: "#10b981" },
         { key: "powerMeter", domain: [0, 1], color: "#ef4444" },
       ];
+      if (hidden.includes("power")) lines.pop();
       break;
     case "swr":
       tickDomain = [1, 4];
@@ -245,7 +257,7 @@ export function MeterHistoryChart({
       break;
   }
 
-  const showTicks = dense && (meterTab === "swr" || meterTab === "vdd");
+  const showTicks = dense && (shownTab === "swr" || shownTab === "vdd");
   const leftPad = showTicks ? 26 : 6;
   const rightPad = 6;
   const topPad = 8;
@@ -285,7 +297,8 @@ export function MeterHistoryChart({
         )
       : null;
   const hoverPoint = hoverIndex !== null ? history[hoverIndex] : null;
-  const tooltipLines = hoverPoint ? formatTooltipLines(meterTab, hoverPoint, status.maxWatts ?? 100) : null;
+  const tooltipLines = hoverPoint ? formatTooltipLines(shownTab, hoverPoint, status.maxWatts ?? 100)
+    .filter((l) => !(l.label === "POWER" && hidden.includes("power"))) : null;
 
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (n === 0 || !containerRef.current) return;
@@ -402,7 +415,7 @@ export default function TabbedMeterPanel({
   if (bars) return <MeterBars status={status} hidden={hiddenMeters} />;
   return (
     <div className="h-40">
-      <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense={dense} />
+      <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense={dense} hidden={hiddenMeters} />
     </div>
   );
 }

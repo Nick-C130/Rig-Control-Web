@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isAudioSettingsChangeAllowed, isControlAudioActionAllowed, sanitizeAudioSettingsUpdate, PcmFrameAccumulator, buildCaptureOptions, buildPlaybackOptions, handleCaptureClosed, resetCaptureRestartBudget, StatusFlagMonitor, hasInboundListener } from './audio.ts';
+import { isAudioSettingsChangeAllowed, isControlAudioActionAllowed, sanitizeAudioSettingsUpdate, PcmFrameAccumulator, buildCaptureOptions, buildPlaybackOptions, handleCaptureClosed, resetCaptureRestartBudget, StatusFlagMonitor, hasInboundListener , applyVolume } from './audio.ts';
 import { vi } from 'vitest';
 
 describe('isAudioSettingsChangeAllowed', () => {
@@ -256,5 +256,21 @@ describe('hasInboundListener', () => {
     expect(hasInboundListener(ctxWith({ authenticated: ['a'] }))).toBe(true);
     expect(hasInboundListener(ctxWith({ authenticated: ['a'], 'no-inbound': ['a'] }))).toBe(false);
     expect(hasInboundListener(ctxWith({ authenticated: ['a', 'b'], 'no-inbound': ['a'] }))).toBe(true);
+  });
+});
+
+describe('transmit audio volume', () => {
+  const pcm = (...samples: number[]) => {
+    const b = Buffer.alloc(samples.length * 2);
+    samples.forEach((s, i) => b.writeInt16LE(s, i * 2));
+    return b;
+  };
+
+  it('scales the samples without changing the source frame', () => {
+    const source = pcm(1000, -32768, 32767);
+    expect(applyVolume(source, 0.5)).toEqual(pcm(500, -16384, 16384));
+    expect(applyVolume(source, 0)).toEqual(pcm(0, 0, 0));
+    expect(source).toEqual(pcm(1000, -32768, 32767));
+    expect(applyVolume(source)).toBe(source);
   });
 });

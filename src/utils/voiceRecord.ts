@@ -18,13 +18,21 @@ export interface Recorder {
   stop: () => Promise<Int16Array>;
 }
 
+/**
+ * The mic without the browser's call processing. With it on, Windows treats the app as being in a
+ * call and switches headsets over.
+ */
+export const RAW_MIC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+
 export async function startRecording(
   deviceId: string | null,
   onLimit: () => void,
   { sampleRate = VOICE_SAMPLE_RATE, maxSeconds = MAX_RECORD_SECONDS } = {},
 ): Promise<Recorder> {
+  // Processing is on unless refused. With receive audio playing on the same computer, echo
+  // cancellation and noise suppression can wipe out most of what was said.
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: deviceId && deviceId !== "default" ? { deviceId: { exact: deviceId } } : true,
+    audio: deviceId && deviceId !== "default" ? { ...RAW_MIC, deviceId: { exact: deviceId } } : RAW_MIC,
   });
   const media = new MediaRecorder(stream);
   const parts: Blob[] = [];
