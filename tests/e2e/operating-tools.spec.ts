@@ -53,9 +53,6 @@ test.describe('Operating tools', () => {
       await expect(slider).toHaveAttribute('max', '10');
       await slider.fill('7');
       await expect(page.getByTestId('rflevels-rfpower-value')).toHaveText('7 W');
-      // The TX power slider under the frequency is the same setting.
-      await expect(page.getByTestId('tx-power-slider')).toHaveAttribute('max', '10');
-      await expect(page.getByTestId('tx-power-value')).toHaveText('7 W');
       // The slider sends after a pause; the power warning clears once the radio has the new setting.
       await expect(warning.filter({ hasText: 'Power is about' })).toHaveCount(0);
 

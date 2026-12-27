@@ -34,7 +34,7 @@ function queueAudioOp(op: () => Promise<void>): Promise<void> {
 // Pure decision logic, kept separate from the socket handlers below so it's
 // unit-testable without touching naudiodon/sockets/ctx.
 
-const BACKEND_LOCKABLE_KEYS = new Set(["inputDevice", "outputDevice", "inboundEnabled", "outboundEnabled"]);
+const BACKEND_LOCKABLE_KEYS = new Set(["inputDevice", "outputDevice", "inboundEnabled", "outboundEnabled", "outputVolume"]);
 const LOCK_FLAG_KEY = "backendLockedToAdmin";
 
 export function isAudioSettingsChangeAllowed(
@@ -71,6 +71,16 @@ export function sanitizeAudioSettingsUpdate(
     }
   }
   return result;
+}
+
+/** Scales 16-bit PCM by the app's own output volume (0..1). The system's device volume is not touched. */
+export function applyVolume(frame: Buffer, volume = 1): Buffer {
+  if (!(volume < 1)) return frame;
+  const out = Buffer.alloc(frame.length);
+  for (let i = 0; i + 1 < frame.length; i += 2) {
+    out.writeInt16LE(Math.round(frame.readInt16LE(i) * Math.max(0, volume)), i);
+  }
+  return out;
 }
 
 // One inbound (radio -> browser) Opus packet, in samples at 48 kHz: 40 ms. Twice the 20 ms packet
@@ -535,7 +545,7 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
         if (clipFrames) {
           // A voice-keyer clip replaces the live mic while it plays.
           ctx.outboundJitterBuffer = [];
-          for (const clipFrame of clipFrames) ctx.audioOutputProcess.write(clipFrame);
+          for (const clipFrame of clipFrames) ctx.audioOutputProcess.write(applyVolume(clipFrame, ctx.audioSettings.outputVolume));
           return;
         }
         let frame: Buffer;
@@ -549,7 +559,7 @@ async function startAudioLocked(ctx: ServerContext): Promise<void> {
           ctx.outboundJitterBuffer = [];
           frame = OUTBOUND_SILENCE;
         }
-        ctx.audioOutputProcess.write(frame);
+        ctx.audioOutputProcess.write(applyVolume(frame, ctx.audioSettings.outputVolume));
       }, 20);
 
       vlog(`[AUDIO-OUT] Started playback to device ${ctx.audioSettings.outputDevice}`);
@@ -612,6 +622,26 @@ export function registerAudioHandlers(socket: Socket, ctx: ServerContext, client
     if (wasPlaying) {
       await queueCoalescedRestart(ctx);
     }
+  });
+
+  socket.on("get-output-volume", () => {
+    socket.emit("output-volume", { volume: ctx.audioSettings.outputVolume ?? 1 });
+  });
+
+  socket.on("set-output-volume", (volume: unknown) => {
+    const role = ctx.authenticatedSockets.get(socket.id)?.role;
+    if (typeof volume !== "number" || !Number.isFinite(volume)) return;
+    if (!isAudioSettingsChangeAllowed(ctx.audioSettings.backendLockedToAdmin, role, ["outputVolume"])) {
+      socket.emit("audio-settings:denied", {
+        action: "set-output-volume",
+        reason: "Backend Audio Engine settings are locked to administrators.",
+      });
+      socket.emit("output-volume", { volume: ctx.audioSettings.outputVolume ?? 1 });
+      return;
+    }
+    ctx.audioSettings = { ...ctx.audioSettings, outputVolume: Math.min(1, Math.max(0, volume)) };
+    ctx.saveSettings();
+    ctx.io.emit("output-volume", { volume: ctx.audioSettings.outputVolume });
   });
 
   socket.on("control-audio", async (action: "start" | "stop") => {
