@@ -69,7 +69,7 @@ The Controls panel has two tuner buttons: **ATU** switches the tuner on/off (`se
 
 ## Saved frequencies and arrow tuning
 
-`server/presets.ts` keeps the Presets list, with notes, in `<dataDir>/freq-presets/<CALLSIGN>.json`; `usePresets` carries over a list saved in the browser by older versions. Don't use `window.prompt`: Electron has none. `useArrowTune` tunes on the arrow keys (left/right the selected step, up/down the next one up) unless a text box, slider, list or dialog has them, or the radio is transmitting.
+`server/presets.ts` keeps the Presets list, with notes, in `<dataDir>/freq-presets/<CALLSIGN>.json` (entries marked `temp` stay in server memory only); `usePresets` carries over a list saved in the browser by older versions. Don't use `window.prompt`: Electron has none. `useArrowTune` tunes on the arrow keys (left/right the selected step, up/down the next one up) unless a text box, slider, list or dialog has them, or the radio is transmitting.
 
 ## Band scan
 
