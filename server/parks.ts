@@ -14,8 +14,9 @@ import { distanceKm, gridToLatLon, type LatLon } from "./bandpicker/geo.ts";
 import { isParkRef } from "./adif.ts";
 
 export const PARKS_URL = "https://api.pota.app/program/parks/AU";
-export const CAPAD_URL =
-  "https://gis.environment.gov.au/gispubmap/rest/services/ogc_services/CAPAD/MapServer/0/query";
+/** Layers 0 (land) and 1 (marine) of this service are queried at `<url>/<layer>/query`. */
+export const CAPAD_URL = "https://gis.environment.gov.au/gispubmap/rest/services/ogc_services/CAPAD/MapServer";
+const CAPAD_LAYERS = [0, 1];
 export const BORDER_ATTRIBUTION =
   "Borders: CAPAD, © Commonwealth of Australia (DCCEEW). Simplified and approximate.";
 
@@ -74,6 +75,29 @@ export function normalizeName(name: string): string {
   return name.toLowerCase().replace(/&/g, " and ").replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+/** Victoria's reserve names end in these, e.g. "Noojee B.R". */
+const ABBREVIATIONS: Record<string, string> = {
+  BR: "Bushland Reserve", SSR: "Streamside Reserve", NCR: "Nature Conservation Reserve",
+  WR: "Wildlife Reserve", FR: "Flora Reserve", SR: "Scenic Reserve", FFR: "Flora and Fauna Reserve",
+  NFR: "Natural Features Reserve", SP: "State Park",
+};
+
+/** A park name with the two sources' different words for one kind of reserve made the same. */
+function canonicalName(name: string): string {
+  return normalizeName(name)
+    .replace(/ nature park$/, " nature reserve")
+    .replace(/ historic site historical reserve$/, " historic site");
+}
+
+function areaKeys(area: ProtectedArea): { full: string; short: string }[] {
+  const abbreviated = /^(.*?) ((?:[A-Z]{1,3}\.)+[A-Z]{0,2})$/.exec(area.name.trim());
+  const kind = abbreviated && ABBREVIATIONS[abbreviated[2].replace(/\./g, "")];
+  const base = kind ? abbreviated![1] : area.name;
+  // Some carry a survey code too ("Selby G193 B.R."), which POTA keeps for some and not others.
+  return [...new Set([base, kind ? base.replace(/ [A-Z]\d+$/, "") : base])].map((short) =>
+    ({ full: canonicalName(`${short} ${kind || area.type}`), short: canonicalName(short) }));
+}
+
 function inRing(ring: [number, number][], at: LatLon): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -129,15 +153,15 @@ export function matchBoundaries(parks: Park[], areas: ProtectedArea[]): Record<s
     else byName.set(key, [{ full, area }]);
   };
   for (const area of areas) {
-    const short = normalizeName(area.name);
-    const full = normalizeName(`${area.name} ${area.type}`);
-    add(full, true, area);
-    if (short !== full) add(short, false, area);
+    for (const { full, short } of areaKeys(area)) {
+      add(full, true, area);
+      if (short !== full) add(short, false, area);
+    }
   }
 
   const out: Record<string, Boundary> = {};
   for (const park of parks) {
-    const near = (byName.get(normalizeName(park.name)) ?? []).filter(({ area }) =>
+    const near = (byName.get(canonicalName(park.name)) ?? []).filter(({ area }) =>
       (!area.state || !park.state || park.state.split(",").includes(area.state))
       && area.shapes.some((s) => distanceToShapeKm(park, s) <= PIN_TOLERANCE_KM));
     const exact = near.filter((c) => c.full);
@@ -285,12 +309,7 @@ export function createParks(ctx: ServerContext, dataDir: string, fetchImpl: type
     return isParkRef(value) ? getList().parks.find((p) => p.ref === value) ?? null : gridToLatLon(value);
   };
 
-  const downloadBorders = (place: string, radius: number) => exclusive("Downloading park borders…", async () => {
-    if (!getList().parks.length) throw new Error("Download the park list first");
-    const at = locate(place);
-    if (!at) throw new Error("Give a park reference from the list, or a grid square");
-    const radiusKm = Math.min(MAX_RADIUS_KM, Math.max(MIN_RADIUS_KM, Math.round(radius) || 100));
-    const box = areaBox(at, radiusKm);
+  const downloadAreas = async (layer: number, box: number[]): Promise<ProtectedArea[]> => {
     const areas: ProtectedArea[] = [];
     // Counted from what came back: the service may return fewer than asked for.
     let offset = 0;
@@ -312,13 +331,23 @@ export function createParks(ctx: ServerContext, dataDir: string, fetchImpl: type
         resultRecordCount: String(PAGE_SIZE),
         f: "geojson",
       });
-      const data = await fetchJson(capadUrl, { method: "POST", body });
+      const data = await fetchJson(`${capadUrl}/${layer}/query`, { method: "POST", body });
       if (!Array.isArray(data?.features)) throw new Error("The border server sent something unexpected");
       areas.push(...parseAreas(data));
       offset += data.features.length;
       const more = data.exceededTransferLimit ?? data.properties?.exceededTransferLimit;
-      if (!data.features.length || !(more || data.features.length === PAGE_SIZE)) break;
+      if (!data.features.length || !(more || data.features.length === PAGE_SIZE)) return areas;
     }
+  };
+
+  const downloadBorders = (place: string, radius: number) => exclusive("Downloading park borders…", async () => {
+    if (!getList().parks.length) throw new Error("Download the park list first");
+    const at = locate(place);
+    if (!at) throw new Error("Give a park reference from the list, or a grid square");
+    const radiusKm = Math.min(MAX_RADIUS_KM, Math.max(MIN_RADIUS_KM, Math.round(radius) || 100));
+    const box = areaBox(at, radiusKm);
+    const areas: ProtectedArea[] = [];
+    for (const layer of CAPAD_LAYERS) areas.push(...await downloadAreas(layer, box));
 
     const [west, south, east, north] = box;
     const inBox = getList().parks.filter((p) => p.lon >= west && p.lon <= east && p.lat >= south && p.lat <= north);

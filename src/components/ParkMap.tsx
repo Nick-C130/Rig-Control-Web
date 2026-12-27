@@ -9,6 +9,18 @@ import type { LogReply } from "../hooks/useLogbook";
 const RADII_KM = [5, 20, 100];
 const LABELLED = 6;
 
+/** The nearest parks in view whose labels would not sit on each other. */
+function labels<T extends { pin: { x: number; y: number } }>(drawn: T[], radius: number, unit: number): T[] {
+  const out: T[] = [];
+  for (const d of drawn) {
+    if (out.length === LABELLED) break;
+    if (Math.abs(d.pin.x) > radius * 1.3 || Math.abs(d.pin.y) > radius * 0.9) continue;
+    if (out.some((o) => Math.abs(o.pin.x - d.pin.x) < unit * 15 && Math.abs(o.pin.y - d.pin.y) < unit * 3)) continue;
+    out.push(d);
+  }
+  return out;
+}
+
 /**
  * Park borders around my park (or my grid), from what has been downloaded. There are no
  * roads or streets, so it works with no internet, and it redraws only when its data does.
@@ -82,11 +94,10 @@ function ParkMap({ socket, request, myPark, myGrid }: {
             {!paths.length && <circle cx={pin.x} cy={pin.y} r={unit * 0.9} className="fill-amber-500" data-testid="park-pin" />}
           </g>
         ))}
-        {drawn.filter((d) => Math.abs(d.pin.x) < radius * 1.3 && Math.abs(d.pin.y) < radius * 0.9).slice(0, LABELLED)
-          .map(({ park, pin }) => (
-            <text key={park.ref} x={pin.x} y={pin.y - unit} textAnchor="middle" fontSize={unit * 2.6}
-              className="fill-ink pointer-events-none">{park.ref}</text>
-          ))}
+        {labels(drawn, radius, unit).map(({ park, pin }) => (
+          <text key={park.ref} x={pin.x} y={pin.y - unit} textAnchor="middle" fontSize={unit * 2.6}
+            className="fill-ink pointer-events-none">{park.ref}</text>
+        ))}
         {square && <rect {...square} fill="none" vectorEffect="non-scaling-stroke" strokeDasharray="4 3" className="stroke-ink" />}
       </svg>
       <p className="text-[0.625rem] text-muted" data-testid="park-caption">

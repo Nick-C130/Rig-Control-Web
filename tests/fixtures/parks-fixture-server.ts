@@ -31,7 +31,9 @@ export function startParksFixtureServer(): Promise<void> {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(req.url?.startsWith('/capad') ? BORDERS : PARKS));
+      // Layer 0 is land, layer 1 marine.
+      const layer = req.url?.startsWith('/capad/1/') ? { features: [] } : BORDERS;
+      res.end(JSON.stringify(req.url?.startsWith('/capad') ? layer : PARKS));
     });
     server.once('error', reject);
     server.listen(PARKS_FIXTURE_PORT, '127.0.0.1', () => {

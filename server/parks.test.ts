@@ -43,6 +43,16 @@ describe("matchBoundaries", () => {
     expect(matchBoundaries([park("AU-1003", "Wombat")], areas)).toEqual({});
   });
 
+  it("reads Victoria's abbreviations and POTA's Nature Park", () => {
+    const found = matchBoundaries(
+      [park("AU-1005", "Selby Bushland Reserve"), park("AU-1006", "Lion Island Nature Park")],
+      [area("Selby G193 B.R.", "Natural Features Reserve"), area("Lion Island", "Nature Reserve")],
+    );
+    expect(Object.keys(found)).toEqual(["AU-1005", "AU-1006"]);
+    const coded = matchBoundaries([park("AU-1007", "Eltham G136 Bushland Reserve")], [area("Eltham G136 B.R.", "Natural Features Reserve")]);
+    expect(Object.keys(coded)).toEqual(["AU-1007"]);
+  });
+
   it("joins the parts of one park", () => {
     const areas = [area("Mulanggari", "Nature Reserve"), area("Mulanggari", "Nature Reserve", 151.03)];
     expect(matchBoundaries([park("AU-1004", "Mulanggari Nature Reserve")], areas)["AU-1004"].shapes).toHaveLength(2);
@@ -94,7 +104,8 @@ describe("downloads", () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(json(list))
       .mockResolvedValueOnce(json({ features: [feature("Elsewhere", 151.5)], exceededTransferLimit: true }))
-      .mockResolvedValueOnce(json({ features: [feature("Royal", 151)] }));
+      .mockResolvedValueOnce(json({ features: [feature("Royal", 151)] }))
+      .mockResolvedValueOnce(json({ features: [] }));
     const parks = createParks(ctx, dir, fetch as any);
     await parks.downloadList();
     expect(await parks.downloadBorders("AU-0001", 50)).toMatchObject({ parks: 1, matched: 1 });
