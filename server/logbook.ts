@@ -151,7 +151,7 @@ export function buildQso(input: any, station: StationSettings, base?: LoggedQso)
   return { qso, error };
 }
 
-function readJson<T>(file: string): T | null {
+export function readJson<T>(file: string): T | null {
   try {
     return JSON.parse(fs.readFileSync(file, "utf-8")) as T;
   } catch {
@@ -160,7 +160,7 @@ function readJson<T>(file: string): T | null {
 }
 
 /** Write to a temp file and rename, so a crash or flat battery can't leave half a log. */
-function writeJsonAtomic(file: string, data: unknown, mode?: number): void {
+export function writeJsonAtomic(file: string, data: unknown, mode?: number): void {
   const tmp = `${file}.tmp`;
   const fd = fs.openSync(tmp, "w", mode);
   try {

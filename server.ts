@@ -27,6 +27,7 @@ import { startSpectrumListener, stopSpectrumListener } from "./server/spectrum.t
 import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
+import { createNotes } from "./server/notes.ts";
 import { createLogbook } from "./server/logbook.ts";
 import { createParks } from "./server/parks.ts";
 import { createBandPicker } from "./server/bandpicker/recorder.ts";
@@ -186,6 +187,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   logbook.start();
   const bandPicker = createBandPicker(ctx, dataDir, logbook);
   const voiceFill = createVoiceFill(ctx, dataDir);
+  const notes = createNotes(ctx, dataDir);
 
   // Initialize auth (loads/generates JWT secret, seeds default ADMIN user)
   await initAuth(ctx);
@@ -310,6 +312,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     pushSolarData(socket, ctx);
     registerAdminHandlers(socket, ctx);
     logbook.register(socket);
+    notes.register(socket);
     voiceFill.register(socket);
     parks.register(socket);
     bandPicker.register(socket);

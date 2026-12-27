@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Don't search the web on your own. If you think a search is needed, ask the senior developer thread ("Senior review of new code"): it decides whether the search is worth it and how much effort to spend. If there is no such thread, or you are it, make that call yourself.
 - Don't invent or assume, and don't be a pleaser. Be honest and factual.
 - Look at the whole plan from top to bottom. Leave no stone unturned.
+- Every change Nick would notice adds a plain-words line to `CHANGELOG.md`, under today's date at the top. The app shows that file under **What's new**.
 - Ask clarifying questions if you aren't 100% sure how to do something. Do not make assumptions.
 
 - Never key the transmitter or change the state of a connected radio (PTT, tune, CW, frequency, mode, power) unless Nick asks for it. Test against the Dummy rig and fixtures.
