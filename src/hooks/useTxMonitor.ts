@@ -2,13 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
 import { txMonitorGain } from "../utils/txMonitor";
 
+const ENABLED_KEY = "tx-monitor";
+const VOLUME_KEY = "tx-monitor-volume";
+
 /**
  * "Hear my TX audio": the operator's own mic, and their voice keyer clips, on the local output.
  *
  * It has its own AudioContext because the main one uses large buffers to save battery, which is
- * far too slow for hearing yourself. That context only runs while there is something to hear.
- * Deliberately not saved, and switched off again whenever the sound devices change: unplugged
- * headphones would put it on the speakers, next to the mic.
+ * far too slow for hearing yourself. That context runs for as long as the monitor is on: stopping
+ * it between overs would reopen the sound device at every PTT, which some headsets do slowly.
+ * The setting is saved. It is switched off for the session when an output device disappears or
+ * another is chosen: unplugged headphones would put it on the speakers, next to the mic.
  */
 export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
   socket: Socket | null;
@@ -16,12 +20,20 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
   micMuted: boolean;
   outputDevice: string;
 }) {
-  const [txMonitor, setTxMonitor] = useState(false);
-  const [txMonitorVolume, setTxMonitorVolume] = useState(0.5);
+  const [txMonitor, setEnabled] = useState(() => localStorage.getItem(ENABLED_KEY) === "true");
+  const [txMonitorVolume, setVolume] = useState(() => Number(localStorage.getItem(VOLUME_KEY) ?? 0.5));
+  // Only the operator's own changes are saved, not the automatic switch-off.
+  const setTxMonitor = useCallback((on: boolean) => {
+    localStorage.setItem(ENABLED_KEY, String(on));
+    setEnabled(on);
+  }, []);
+  const setTxMonitorVolume = useCallback((volume: number) => {
+    localStorage.setItem(VOLUME_KEY, String(volume));
+    setVolume(volume);
+  }, []);
   const [ptt, setPtt] = useState(false);
   /** Anyone's clip is on the air: the server drops the mic for as long as it lasts. */
   const [clipPlaying, setClipPlaying] = useState(false);
-  const [clipAudible, setClipAudible] = useState(false);
   const [context, setContext] = useState<AudioContext | null>(null);
   const micGainRef = useRef<GainNode | null>(null);
   const clipRef = useRef<{ source: AudioBufferSourceNode; gain: GainNode } | null>(null);
@@ -39,7 +51,6 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
     clip.source.onended = null;
     clip.source.stop();
     clip.gain.disconnect();
-    setClipAudible(false);
   }, []);
 
   useEffect(() => {
@@ -71,14 +82,12 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
     };
   }, [context, micStream]);
 
-  const audible = micGain > 0 || clipAudible;
   useEffect(() => {
     if (micGainRef.current) micGainRef.current.gain.value = micGain;
     if (clipRef.current) clipRef.current.gain.gain.value = txMonitorVolume;
-    if (!context) return;
-    if (audible) void context.resume().catch(() => {});
-    else void context.suspend().catch(() => {});
-  }, [context, audible, micGain, txMonitorVolume]);
+    // Again on each change: a browser holds the context back until the page has had a click.
+    if (context) void context.resume().catch(() => {});
+  }, [context, micGain, txMonitorVolume]);
 
   // The server only sends clip audio to a client that asks for it.
   useEffect(() => {
@@ -106,7 +115,6 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
       gain.connect(context.destination);
       source.onended = stopClip;
       clipRef.current = { source, gain };
-      setClipAudible(true);
       source.start();
     };
     socket.on("voice-keyer:on-air", onAir);
@@ -138,9 +146,19 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
   }, [socket, stopClip]);
 
   useEffect(() => {
-    const off = () => setTxMonitor(false);
-    navigator.mediaDevices?.addEventListener("devicechange", off);
-    return () => navigator.mediaDevices?.removeEventListener("devicechange", off);
+    const media = navigator.mediaDevices;
+    if (!media) return;
+    let known: string[] = [];
+    const outputs = async () => (await media.enumerateDevices()).filter(d => d.kind === "audiooutput").map(d => d.deviceId);
+    void outputs().then(ids => { known = ids; });
+    // Devices appearing, or a headset changing mode, must not switch the monitor off.
+    const onChange = async () => {
+      const now = await outputs();
+      if (known.some(id => !now.includes(id))) setEnabled(false);
+      known = now;
+    };
+    media.addEventListener("devicechange", onChange);
+    return () => media.removeEventListener("devicechange", onChange);
   }, []);
 
   // Not on the first render: only a change of output means the headphones may be gone.
@@ -148,7 +166,7 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
   useEffect(() => {
     if (firstOutputRef.current === outputDevice) return;
     firstOutputRef.current = outputDevice;
-    setTxMonitor(false);
+    setEnabled(false);
   }, [outputDevice]);
 
   return { txMonitor, setTxMonitor, txMonitorVolume, setTxMonitorVolume };
