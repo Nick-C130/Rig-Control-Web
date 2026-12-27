@@ -48,6 +48,7 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
+      "server/voiceWorker.cjs",
       "package.json",
       "radios.json",
       "assets/icons/**/*"
@@ -55,6 +56,8 @@
     "asarUnpack": [
       "bin/**/*",
       "**/*.node",
+      "server/voiceWorker.cjs",
+      "**/node_modules/sherpa-onnx*/**/*",
       "**/node_modules/libopus-node/**/*.wasm"
     ],
     "nsis": {
@@ -147,6 +150,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "selfsigned": "^5.5.0",
+    "sherpa-onnx-node": "^2.0.4",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3",
     "tailwind-merge": "^3.5.0"
