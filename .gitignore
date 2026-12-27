@@ -17,6 +17,7 @@ rig-power-state.json
 settings.json
 logbook.json*
 wavelog.json*
+notes.json*
 tests/.rcw-test-data/
 tests/.auth/
 tests/.rcw-test-data-hardware/

@@ -15,6 +15,7 @@ import CompactLayout from "./layouts/CompactLayout";
 import PhoneStickyBar from "./layouts/PhoneStickyBar";
 // Lazy-loaded: only opened via explicit user action (gear icons), so there's no reason
 // to ship their JS in the initial bundle (see issue #109).
+const NotesDialog = lazy(() => import("./components/NotesDialog"));
 const SettingsModal = lazy(() => import("./modals/SettingsModal"));
 const VideoSettingsModal = lazy(() => import("./modals/VideoSettingsModal"));
 const AudioSettingsModal = lazy(() => import("./modals/AudioSettingsModal"));
@@ -103,6 +104,8 @@ export function formatAgcLabel(agc: number, agcLevels: string[]): string {
 
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
+  const closeNotes = useCallback(() => setIsNotesOpen(false), []);
   const [backendUrl, setBackendUrl] = useState(() => {
     const stored = localStorage.getItem("backend-url");
     const { url, reason } = resolveBackendUrl(stored, window.location.origin);
@@ -926,6 +929,7 @@ export default function App() {
                 onToggleConnect={handleConnect}
                 rigctldRunning={rigctldProcessStatus === "running"}
                 onOpenSettings={() => setIsSettingsOpen(true)}
+                onOpenNotes={() => setIsNotesOpen(true)}
                 isEditMode={isPhone ? isPhoneEditMode : isCompactEditMode}
                 onToggleEditMode={() => (isPhone ? setIsPhoneEditMode : setIsCompactEditMode)(v => !v)}
                 isFullscreenActive={isFullscreenWakeLockActive}
@@ -1456,6 +1460,12 @@ export default function App() {
               </div>
             </div>
           </div>
+        )}
+
+        {isNotesOpen && (
+          <Suspense fallback={null}>
+            <NotesDialog socket={socket} onClose={closeNotes} />
+          </Suspense>
         )}
 
         {/* Video Settings Modal */}

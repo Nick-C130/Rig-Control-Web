@@ -1,5 +1,5 @@
 import React from "react";
-import { LayoutGrid, LogOut, Maximize, Minimize, Moon, Plug, Settings, Sun, Unplug, type LucideIcon } from "lucide-react";
+import { LayoutGrid, LogOut, Maximize, Minimize, Moon, NotebookPen, Plug, Settings, Sun, Unplug, type LucideIcon } from "lucide-react";
 import { cn } from "../utils";
 
 export interface HeaderControlsProps {
@@ -7,6 +7,7 @@ export interface HeaderControlsProps {
   onToggleConnect: () => void;
   rigctldRunning: boolean;
   onOpenSettings: () => void;
+  onOpenNotes: () => void;
   isEditMode: boolean;
   onToggleEditMode: () => void;
   isFullscreenActive?: boolean;
@@ -32,12 +33,12 @@ function IconButton({ label, icon: Icon, onClick, tone }: { label: string; icon:
 
 /** Every app-level action, in the top bar of both layouts. Wraps to two rows on a phone. */
 function HeaderControls({
-  uiConnected, onToggleConnect, rigctldRunning, onOpenSettings, isEditMode, onToggleEditMode,
+  uiConnected, onToggleConnect, rigctldRunning, onOpenSettings, onOpenNotes, isEditMode, onToggleEditMode,
   isFullscreenActive, onToggleFullscreen, isWindowFullscreen, onToggleWindowFullscreen,
   theme, onToggleTheme, onLogout, callsign,
 }: HeaderControlsProps) {
   return (
-    <div className="flex flex-wrap items-center justify-end max-w-[5.5rem] sm:max-w-none" data-testid="header-controls">
+    <div className="flex flex-wrap items-center justify-end max-w-[6.75rem] sm:max-w-none" data-testid="header-controls">
       <IconButton
         label={uiConnected ? "Disconnect" : "Connect"}
         icon={uiConnected ? Unplug : Plug}
@@ -46,6 +47,7 @@ function HeaderControls({
       />
       <IconButton label="Settings" icon={Settings} onClick={onOpenSettings} tone={rigctldRunning ? "text-emerald-500" : "text-red-500"} />
       <IconButton label={isEditMode ? "Exit Layout Editor" : "Edit Layout"} icon={LayoutGrid} onClick={onToggleEditMode} tone={isEditMode ? "text-emerald-400 bg-emerald-500/10" : undefined} />
+      <IconButton label="Notes and changelog" icon={NotebookPen} onClick={onOpenNotes} />
       {onToggleFullscreen && (
         <IconButton label={isFullscreenActive ? "Exit Full Screen" : "Full Screen & Stay Awake"} icon={isFullscreenActive ? Minimize : Maximize} onClick={onToggleFullscreen} />
       )}
