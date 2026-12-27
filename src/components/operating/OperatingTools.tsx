@@ -10,6 +10,7 @@ import BandBar from "./BandBar";
 import BandPickerDialog from "../BandPickerDialog";
 import MacroEditor from "./MacroEditor";
 import MacroRow from "./MacroRow";
+import TxPowerSlider from "./TxPowerSlider";
 
 const chip = "px-2 py-1 rounded border text-xs font-bold disabled:opacity-40";
 
@@ -35,6 +36,8 @@ export default function OperatingTools() {
       {ctx.warnings.map(w => (
         <div key={w} role="alert" data-testid="privilege-warning" className="text-xs font-bold text-red-500 bg-red-500/10 border border-red-500/40 rounded px-2 py-1">{w}</div>
       ))}
+
+      <TxPowerSlider />
 
       {/* Voice clips or CW macros on the left, bands on the right. */}
       <div className="flex flex-wrap items-start justify-between gap-2">

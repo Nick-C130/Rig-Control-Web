@@ -24,3 +24,10 @@ describe("MeterBars", () => {
     expect(screen.queryByTestId("meter-bar-swr")).toBeNull();
   });
 });
+
+describe("MeterBars voltage", () => {
+  it("shows a dash, not a made-up figure, until the radio reports one", () => {
+    render(<MeterBars status={DEFAULT_STATUS} />);
+    expect(screen.getByTestId("meter-bar-vdd").parentElement?.nextElementSibling?.textContent).toBe("—");
+  });
+});
