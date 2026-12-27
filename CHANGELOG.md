@@ -4,6 +4,7 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Two AI noise reduction choices to try, RNNoise and DeepFilterNet, beside the standard one. They work offline.
 - Fixed: the Start and Stop Backend Audio buttons could stay greyed out if both sound devices were cleared while audio was running.
 - Noise reduction for received voice, with a weak to strong slider, running on this computer (NR in the Audio Feed).
 - Say a callsign with no button: tick "Listen while the cursor is in the callsign box" in the logbook.

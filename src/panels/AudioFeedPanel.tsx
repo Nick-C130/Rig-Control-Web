@@ -4,7 +4,7 @@ import { Headphones, Volume2, VolumeX, Mic, MicOff, Settings, Circle, Square } f
 import { cn } from "../utils";
 import type { AudioSettings } from "../types";
 import { getNotch, setNotch, subscribeNotch } from "../utils/notchFilter";
-import { getNoiseReduction, setNoiseReduction, subscribeNoiseReduction, NR_MIN_DB, NR_MAX_DB } from "../utils/noiseReduction";
+import { getNoiseReduction, setNoiseReduction, subscribeNoiseReduction, NOISE_METHODS, type NoiseMethod, NR_MIN_DB, NR_MAX_DB } from "../utils/noiseReduction";
 import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
 import { getRxRecording, startRxRecording, stopRxRecording, subscribeRxRecording } from "../utils/rxRecorder";
 
@@ -134,7 +134,7 @@ export function AudioFeedHeaderActions({
           </button>
         </>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
         <button
           onClick={() => setNoiseReduction({ enabled: !nr.enabled })}
           aria-pressed={nr.enabled}
@@ -151,15 +151,26 @@ export function AudioFeedHeaderActions({
         </button>
         {/* No room on a phone header; there it is under the gear. */}
         {nr.enabled && variant === "compact" && (
-          <input
-            type="range" min={NR_MIN_DB} max={NR_MAX_DB} step={1}
-            value={nr.cutDb}
-            onChange={(e) => setNoiseReduction({ cutDb: Number(e.target.value) })}
-            onClick={(e) => e.stopPropagation()}
-            aria-label="Noise reduction strength"
-            title={`Noise reduction: weak to strong, up to ${nr.cutDb} dB`}
-            className="h-1 w-16 accent-emerald-500 cursor-pointer"
-          />
+          <>
+            <input
+              type="range" min={NR_MIN_DB} max={NR_MAX_DB} step={1}
+              value={nr.cutDb}
+              onChange={(e) => setNoiseReduction({ cutDb: Number(e.target.value) })}
+              onClick={(e) => e.stopPropagation()}
+              aria-label="Noise reduction strength"
+              title={`Noise reduction: weak to strong, up to ${nr.cutDb} dB`}
+              className="h-1 w-16 accent-emerald-500 cursor-pointer"
+            />
+            <select
+              value={nr.method}
+              onChange={(e) => setNoiseReduction({ method: e.target.value as NoiseMethod })}
+              aria-label="Noise reduction method"
+              title="Noise reduction method, to compare them on the same signal"
+              className="bg-app border border-line rounded-lg px-1 py-0.5 text-[0.5625rem]"
+            >
+              {NOISE_METHODS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </>
         )}
       </div>
       <button

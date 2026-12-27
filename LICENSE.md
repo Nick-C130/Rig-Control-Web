@@ -237,6 +237,21 @@ section and applies equally to these dependencies.
 
 ---
 
+### AI noise reduction models
+
+Applies to the files in `public/noise-models/`.
+
+**DeepFilterNet3** (`deepfilternet3.wasm`, `deepfilternet3-model.bin`), MIT or Apache-2.0,
+Copyright (c) 2021 Hendrik Schröter, https://github.com/Rikorose/DeepFilterNet. Copied unchanged
+from the npm package `@seastart/srtc-plugin-deepfilternet` 0.1.3, which takes them from
+`deepfilternet3-noise-filter`, Copyright (c) 2025 MezonAI (MIT or Apache-2.0).
+
+**RNNoise** (`rnnoise.wasm`), BSD 3-Clause, by Jean-Marc Valin, Mozilla and the Xiph.Org
+Foundation, https://github.com/xiph/rnnoise. Copied unchanged from the npm package
+`@tessera-lab/audio-pipeline-plugin` 1.2.6 (Apache-2.0).
+
+---
+
 ### ISC License
 
 Applies to: `lucide-react`
