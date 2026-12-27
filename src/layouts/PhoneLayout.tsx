@@ -663,6 +663,7 @@ function PhoneLayout({
               <TabbedMeterHeaderContent
                 isCollapsed={isPhoneMeterCollapsed}
                 status={status}
+                hiddenMeters={rigExtraCapabilities.hiddenMeters}
                 meterTab={phoneMeterTab}
                 setMeterTab={setPhoneMeterTab}
                 bars={meterBars}

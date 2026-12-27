@@ -567,8 +567,9 @@ function CompactLayout({
       }
 
       case 'smeter': {
-        // A meter the radio gives no reading for (all but the signal one on a G90) is left out.
-        const has = (m: string) => !rigExtraCapabilities.hiddenMeters?.includes(m);
+        // A radio with no voltage meter (the G90) gets no VDD tab or readout.
+        const has = (id: string) => !rigExtraCapabilities.hiddenMeters?.includes(id);
+        const hasVdd = has('vdd');
         const meterTab = has(activeMeter) ? activeMeter : 'signal';
         return (
           <PanelChrome
@@ -579,7 +580,7 @@ function CompactLayout({
               <div className="flex items-center justify-between w-full">
                 <div className="flex gap-1">
                   <MeterStyleButton bars={meterBars} onToggle={() => setMeterBars(!meterBars)} />
-                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).filter(has).map((m) => (
+                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).filter((m) => m === 'signal' || has(m)).map((m) => (
                     <button
                       key={m}
                       onClick={() => setActiveMeter(m)}
@@ -613,7 +614,7 @@ function CompactLayout({
                       {(status.alc ?? 0).toFixed(2)}
                     </span>
                   </>)}
-                  {has('vdd') && (<>
+                  {hasVdd && (<>
                     <span className="text-line-strong text-[0.5rem]">·</span>
                     <span className="text-[0.625rem] font-mono font-bold text-emerald-400" data-testid="meter-vdd-readout">
                       {status.vdd === undefined ? "—" : `${status.vdd.toFixed(1)}V`}
@@ -630,7 +631,7 @@ function CompactLayout({
               <MeterBars status={status} hidden={rigExtraCapabilities.hiddenMeters} />
             ) : (
               <div className="h-[120px]" data-testid="meter-chart">
-                <MeterHistoryChart status={status} history={history} meterTab={meterTab} hidden={rigExtraCapabilities.hiddenMeters} dense />
+                <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense hidden={rigExtraCapabilities.hiddenMeters} />
               </div>
             )}
           </PanelChrome>

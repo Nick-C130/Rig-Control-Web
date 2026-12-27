@@ -32,12 +32,22 @@ describe("MeterBars voltage", () => {
   });
 });
 
-describe("meter tabs on a radio with only a signal meter", () => {
-  const hidden = ["power", "swr", "alc", "vdd"];
-  it("offers no tab or readout for the others", () => {
-    render(<TabbedMeterHeaderContent isCollapsed={false} status={DEFAULT_STATUS} meterTab="swr" setMeterTab={() => {}} bars={false} onToggleBars={() => {}} hiddenMeters={hidden} />);
-    expect(screen.getByRole("button", { name: "SIG" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /swr|alc/i })).toBeNull();
-    expect(screen.queryByText("1.00")).toBeNull();
+describe("Lines view", () => {
+  it("offers no tab or readout for meters the radio cannot read", () => {
+    render(
+      <TabbedMeterHeaderContent
+        isCollapsed={false}
+        status={{ ...DEFAULT_STATUS, ptt: true, smeter: -54 }}
+        hiddenMeters={["power", "swr", "alc", "vdd"]}
+        meterTab="swr"
+        setMeterTab={() => {}}
+        bars={false}
+        onToggleBars={() => {}}
+      />,
+    );
+    expect(screen.getByText("SIG")).toBeTruthy();
+    expect(screen.queryByText("SWR")).toBeNull();
+    expect(screen.queryByText("ALC")).toBeNull();
+    expect(screen.getByText("S0")).toBeTruthy();
   });
 });

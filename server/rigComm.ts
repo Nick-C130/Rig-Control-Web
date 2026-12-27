@@ -807,7 +807,8 @@ export async function readSMeter(
   }
 }
 
-const METER_INTERVAL_MS = 250;
+/** The pause between fast reads. A G90 answers one in about 16 ms, so this gives about 10 a second. */
+const METER_INTERVAL_MS = 80;
 
 /** The one meter worth watching closely: SWR while transmitting, the S meter while receiving. */
 export async function readFastMeter(
@@ -836,7 +837,9 @@ function startMeterLoop(ctx: ServerContext): void {
         ctx.lastStatus,
         ctx.rigctldSettings.rigNumber === G90_MODEL,
       ).catch(() => null);
-      if (reading && loop === ctx.meterLoopId) {
+      // An unchanged reading is not sent, so a steady signal wakes no client.
+      const changed = reading && Object.entries(reading).some(([k, v]) => ctx.lastStatus[k as "smeter" | "swr"] !== v);
+      if (reading && changed && loop === ctx.meterLoopId) {
         ctx.lastStatus = { ...ctx.lastStatus, ...reading };
         ctx.io.emit("rig-meters", reading);
       }
