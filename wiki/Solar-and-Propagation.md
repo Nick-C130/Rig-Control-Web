@@ -102,3 +102,16 @@ The panel header shows the current zoom percentage when zoomed in. Switching the
 ### Auto-Refresh
 
 The map reloads automatically every **10 minutes**. Click the refresh icon in the panel header to force an immediate reload.
+
+---
+
+## Next 24 hours (band forecast)
+
+In the **Propagation** panel, open **Next 24 hours**. It shows, for each band from 80 m to 10 m and each of the next 24 hours, how likely a usable signal is from your grid square to the place you pick. It works with no internet.
+
+- **Green**: 60% or more of days this month. **Orange**: 30–60%. **Faint**: 10–30%. Hover a square for the figure.
+- Choose the destination (a preset or a grid square), mode, noise level at your end and your power. The power starts from your logbook setting, or 20 W.
+- **Solar flux** is taken from the solar data the app fetches: it keeps one reading a day and averages the last 30 days. If it has never been online, type the figure in.
+
+**How far to trust it.** It is a typical chance for the month from the VOACAP model, not today's conditions, and a geomagnetic storm will make it worse (the chart says so when it knows of one). It assumes a dipole-like antenna at both ends; for a weaker antenna, enter less power. Sporadic E is not included, so 10 m and 12 m can open when the chart is blank. The prediction matches the original VOACAP program on a medium-distance test path; on very long paths only the usable-frequency figures have been checked.
+

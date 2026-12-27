@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { cn } from "../utils";
 import BandConditionsStrip from "../components/BandConditionsStrip";
+import BandForecast from "../components/BandForecast";
 import { usePskReporter, type FeedStatus } from "../hooks/usePskReporter";
 import { useLogbook } from "../hooks/useLogbook";
 import type { Socket } from "socket.io-client";
@@ -228,6 +229,8 @@ function PropagationPanel({ socket, solarData, callsign = "" }: Props) {
           </p>
         </>
       )}
+
+      {log && <BandForecast home={home} solarData={solarData} stationPower={log.station.txPower} now={now} />}
 
       <p className="text-[0.55rem] text-faint-2">
         Band ratings: hamqsl.com (N0NBH). Reports: PSK Reporter (Philip Gladstone) via the MQTT feed by Tom Fanning M0LTE. Map: Natural Earth.
