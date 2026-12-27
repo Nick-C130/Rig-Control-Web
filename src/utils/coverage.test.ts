@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { coverage, type CoverageInput } from "./coverage";
-import { levelFor } from "./forecast";
+import { LEVELS, levelFor } from "./forecast";
 import { gridToLatLon, latLonToGrid } from "./propagation";
 import { parseMonthData } from "./voacap/maps";
 import { segments } from "../components/SignalGraph";
@@ -38,6 +38,10 @@ describe("coverage", () => {
 describe("signal levels", () => {
   it("names the most demanding mode that works", () => {
     expect([40, 30, 15, 8, 0].map(s => levelFor(s)?.id ?? null)).toEqual(["ssb", "cw", "ft8", "wspr", null]);
+  });
+
+  it("colours them from red for the weakest to blue for the best", () => {
+    expect(LEVELS.map(l => [l.id, l.color])).toEqual([["wspr", "#dc2626"], ["ft8", "#f59e0b"], ["cw", "#16a34a"], ["ssb", "#3b82f6"]]);
   });
 
   it("cuts the graph line at each threshold and leaves gaps below WSPR", () => {

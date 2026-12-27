@@ -27,12 +27,12 @@ export type ForecastMode = keyof typeof MODES;
 export const NOISE = { rural: ["Quiet (rural)", 150], suburb: ["Suburb", 145] } as const;
 export type ForecastNoise = keyof typeof NOISE;
 
-/** The signal each mode needs, weakest first, with the colour it is drawn in. */
+/** The signal each mode needs, weakest first, with the colour it is drawn in: red low, blue best. */
 export const LEVELS = [
-  { id: "wspr", name: "WSPR", snr: 6, color: "#3b82f6" },
-  { id: "ft8", name: "FT8", snr: MODES.ft8[1], color: "#16a34a" },
-  { id: "cw", name: "CW", snr: MODES.cw[1], color: "#f59e0b" },
-  { id: "ssb", name: "SSB", snr: MODES.ssb[1], color: "#dc2626" },
+  { id: "wspr", name: "WSPR", snr: 6, color: "#dc2626" },
+  { id: "ft8", name: "FT8", snr: MODES.ft8[1], color: "#f59e0b" },
+  { id: "cw", name: "CW", snr: MODES.cw[1], color: "#16a34a" },
+  { id: "ssb", name: "SSB", snr: MODES.ssb[1], color: "#3b82f6" },
 ] as const;
 
 /** The most demanding mode a signal is good enough for. */
