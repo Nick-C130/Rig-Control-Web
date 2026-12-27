@@ -35,6 +35,8 @@ Four layers, split by what they need and whether real hardware is required:
 
 **Backlog:** empty — every panel/subsystem previously listed here (rig-status panels, CW keyer, MUF map, WSJTX bridge, Spots, Solar data, Auth/admin flows, browser video, and — as of the most recent round — `AudioFeedPanel`/`CwDecodePanel`/`SpectrumAudioPanel`) now has a spec in `tests/e2e/*.spec.ts`, and the full `npm run test:e2e` suite passes reliably end to end (confirmed across repeated runs).
 
+The waterfall and scopes are held while transmitting (`src/utils/txGate.ts`), so a spec unkeys PTT before expecting a canvas to change.
+
 `AudioFeedPanel`/`CwDecodePanel`/`SpectrumAudioPanel` share a real inbound-radio audio graph that requires `server/audio.ts`'s `naudiodon` to open a real OS audio device — unlocked via a PipeWire `pw-loopback` fixture (`tests/fixtures/audio-loopback.ts`, spawned once in `global-setup.ts`) plus `wpctl` (WirePlumber's own CLI) to make the loop's source the default — no PulseAudio server/`pactl` involved. Getting this working surfaced several non-obvious, real constraints worth knowing before touching these specs:
 
 - `naudiodon`'s prebuilt `libportaudio.so.2` dynamically links `libpulse.so.0` even though the ALSA/PipeWire path is what's actually used — CI needs the `libpulse0` runtime package just for the import to succeed.
