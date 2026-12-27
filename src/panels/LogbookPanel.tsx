@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
 import { BookOpen, Pencil, Settings, Trash2, Upload, X } from "lucide-react";
@@ -14,6 +14,7 @@ import {
   LOG_MODES, adifMode, bandForHz, defaultRst, dupeKey, logModeFromRig, logModeOf,
   parseParks, potaFiles, utcDay, type PotaFile,
 } from "../../server/adif";
+import VoiceFill, { type Suggestion } from "../components/VoiceFill";
 
 export const POTA_UPLOAD_URL = "https://pota.app/#/user/logs";
 
@@ -297,6 +298,7 @@ export default function LogbookPanel({ socket, status, connected }: {
   const [dialog, setDialog] = useState<"setup" | "pota" | null>(null);
   const [lookup, setLookup] = useState<{ call: string; name: string; grid: string; workedBefore: boolean; dxcc: string } | null>(null);
   const [spotNote, setSpotNote] = useState("");
+  const [entry, setEntry] = useState(0);
   const callRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
 
@@ -351,7 +353,14 @@ export default function LogbookPanel({ socket, status, connected }: {
   });
   const isDupe = !editing && previous.some((q) => dupeKey(q) === candidate);
 
+  // Stable, so a recording that stops itself still reaches this.
+  const suggest = useCallback(({ call: heardCall, rst }: Suggestion) => {
+    setDraft((d) => ({ ...d, ...(heardCall ? { call: heardCall } : {}), ...(rst ? { rstSent: rst } : {}) }));
+    setError("");
+  }, []);
+
   const reset = () => {
+    setEntry((n) => n + 1);
     setDraft(emptyDraft);
     setEditing(null);
     setError("");
@@ -430,6 +439,7 @@ export default function LogbookPanel({ socket, status, connected }: {
   };
 
   const edit = (q: LoggedQso) => {
+    setEntry((n) => n + 1);
     setEditing(q.id);
     setError("");
     setDraft({
@@ -692,6 +702,16 @@ export default function LogbookPanel({ socket, status, connected }: {
                 </select>
               </Field>
             </div>
+
+            {!editing && (
+              <VoiceFill
+                socket={socket}
+                call={draft.call}
+                known={qsos.map((q) => q.call)}
+                entry={entry}
+                onSuggest={suggest}
+              />
+            )}
 
             {isDupe && (
               <p role="alert" data-testid="log-dupe" className="text-xs font-bold text-amber-500">
