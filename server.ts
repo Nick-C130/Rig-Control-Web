@@ -28,6 +28,7 @@ import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
 import { createLogbook } from "./server/logbook.ts";
 import { createBandPicker } from "./server/bandpicker/recorder.ts";
+import { createVoiceFill } from "./server/voiceFill.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
 import { registerPskHandlers, releasePskForSocket, closePsk } from "./server/pskReporter.ts";
 import { resolvePort, probePort, saveConfiguredPort } from "./server/serverConfig.ts";
@@ -181,6 +182,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   const logbook = createLogbook(ctx, dataDir);
   logbook.start();
   const bandPicker = createBandPicker(ctx, dataDir, logbook);
+  const voiceFill = createVoiceFill(ctx, dataDir);
 
   // Initialize auth (loads/generates JWT secret, seeds default ADMIN user)
   await initAuth(ctx);
@@ -304,6 +306,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     pushSolarData(socket, ctx);
     registerAdminHandlers(socket, ctx);
     logbook.register(socket);
+    voiceFill.register(socket);
     bandPicker.register(socket);
     registerDiagnosticsHandlers(socket, ctx);
     registerSettingsHandlers(
@@ -560,6 +563,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
 
     logbook.stop();
     bandPicker.stop();
+    voiceFill.stop();
 
     done = step("stopUpdateChecks");
     stopUpdateChecks(ctx);
