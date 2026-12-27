@@ -43,6 +43,8 @@ paths:
 
 **Notch filter** (`src/utils/notchFilter.ts`): a software notch on what this browser plays, two cascaded `notch` biquads between the inbound analyser and gain nodes, rewired out completely while off. Because it is after the analyser, the audio waterfall, the WSJT-X feed and the CW/FT8 decoders hear the unfiltered signal. Toggled by the Notch button in the Audio Feed header; frequency, width and "Find tone" (about 1 s of the analyser's spectrum) are in Audio Settings. Saved in `localStorage` (`local-audio-notch`).
 
+**Notch filter** (`src/utils/notchFilter.ts`): a software notch on what this browser plays, two cascaded `notch` biquads between the inbound analyser and gain nodes, rewired out completely while off. Because it is after the analyser, the audio waterfall, the WSJT-X feed and the CW/FT8 decoders hear the unfiltered signal. Toggled by the Notch button in the Audio Feed header; frequency, width and "Find tone" (about 1 s of the analyser's spectrum) are in Audio Settings. Saved in `localStorage` (`local-audio-notch`).
+
 ## Microphone level bar
 
 `MicLevelMeter` (fixed, right edge) polls `useAudio`'s `micLevelRef` (peak dBFS per 20 ms frame, set before the outbound-mute check, null when not capturing, which hides the bar).
