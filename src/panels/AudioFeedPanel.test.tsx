@@ -1,38 +1,66 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { render, cleanup, fireEvent } from '@testing-library/react';
-import { AudioFeedHeaderActions } from './AudioFeedPanel';
-import { getVolume } from '../utils/playbackVolume';
-import { getRxRecording, stopRxRecording } from '../utils/rxRecorder';
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { AudioFeedHeaderActions } from "./AudioFeedPanel";
+import { getNotch, resetNotchForTests } from "../utils/notchFilter";
+import { getVolume } from "../utils/playbackVolume";
+import { getRxRecording, stopRxRecording } from "../utils/rxRecorder";
 
-const props = {
-  variant: 'compact' as const, socket: null, audioStatus: 'playing' as const, localAudioReady: true,
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  resetNotchForTests();
+});
+
+const noop = () => {};
+
+describe("AudioFeedHeaderActions notch button", () => {
+  it("toggles the notch filter", () => {
+    render(
+      <AudioFeedHeaderActions
+        variant="compact" socket={null} audioStatus="stopped" localAudioReady={false} audioWasRestarted={false}
+        audioSettings={{ inputDevice: "", outputDevice: "", inboundEnabled: false, outboundEnabled: false }}
+        inboundMuted={false} setInboundMuted={noop} outboundMuted setOutboundMuted={noop}
+        handleJoinAudio={noop} setIsAudioSettingsOpen={noop}
+      />
+    );
+    const button = screen.getByRole("button", { name: "Notch" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button);
+    expect(getNotch().enabled).toBe(true);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+const joined = {
+  variant: "compact" as const, socket: null, audioStatus: "playing" as const, localAudioReady: true,
   audioWasRestarted: false,
-  audioSettings: { inputDevice: '', outputDevice: '', inboundEnabled: true, outboundEnabled: false, backendLockedToAdmin: false },
-  inboundMuted: false, setInboundMuted: () => {}, outboundMuted: true, setOutboundMuted: () => {},
-  handleJoinAudio: () => {}, setIsAudioSettingsOpen: () => {},
+  audioSettings: { inputDevice: "", outputDevice: "", inboundEnabled: true, outboundEnabled: false, backendLockedToAdmin: false },
+  inboundMuted: false, setInboundMuted: noop, outboundMuted: true, setOutboundMuted: noop,
+  handleJoinAudio: noop, setIsAudioSettingsOpen: noop,
 };
 
-describe('Audio Feed header', () => {
-  afterEach(() => { cleanup(); stopRxRecording(); });
+describe("AudioFeedHeaderActions volume and recording", () => {
+  afterEach(() => stopRxRecording());
 
-  it('sets the headphone volume', () => {
-    const view = render(<AudioFeedHeaderActions {...props} />);
-    fireEvent.change(view.getByTestId('headphone-volume'), { target: { value: '60' } });
+  it("sets the headphone volume", () => {
+    render(<AudioFeedHeaderActions {...joined} />);
+    fireEvent.change(screen.getByTestId("headphone-volume"), { target: { value: "60" } });
     expect(getVolume()).toBe(0.6);
   });
 
-  it('starts and stops a recording', () => {
-    const view = render(<AudioFeedHeaderActions {...props} />);
-    const button = view.getByTestId('record-rx');
+  it("starts and stops a recording", () => {
+    render(<AudioFeedHeaderActions {...joined} />);
+    const button = screen.getByTestId("record-rx");
     fireEvent.click(button);
     expect(getRxRecording().recording).toBe(true);
-    expect(button.textContent).toBe('0:00');
+    expect(button.textContent).toBe("0:00");
     fireEvent.click(button);
     expect(getRxRecording().recording).toBe(false);
   });
 
-  it('cannot record until this browser has joined the audio', () => {
-    const view = render(<AudioFeedHeaderActions {...props} audioStatus="stopped" />);
-    expect((view.getByTestId('record-rx') as HTMLButtonElement).disabled).toBe(true);
+  it("cannot record until backend audio is playing", () => {
+    render(<AudioFeedHeaderActions {...joined} audioStatus="stopped" />);
+    expect((screen.getByTestId("record-rx") as HTMLButtonElement).disabled).toBe(true);
   });
 });
