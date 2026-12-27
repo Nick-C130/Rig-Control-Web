@@ -177,7 +177,6 @@ describe('resetRigState', () => {
       alc: 0,
       powerMeter: 0,
       rfpower: 0.5,
-      vdd: 13.8,
       vfo: 'VFOA',
       isSplit: false,
       txVFO: 'VFOB',

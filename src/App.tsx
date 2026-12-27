@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense, useLayoutEffect } from "react";
+import { setTransmitting } from "./utils/txGate";
 import { io, Socket } from "socket.io-client";
 import {
   Settings,
@@ -593,22 +594,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [rigctldSettings, host, port, pollRate, socket, settingsLoaded, potaPollRate, potaMaxAge, potaModeFilter, potaBandFilter, sotaPollRate, sotaMaxAge, sotaModeFilter, sotaBandFilter, wwffPollRate, wwffMaxAge, wwffModeFilter, wwffBandFilter]);
 
-  // Notify server which meters need computing based on visible layout
-  useEffect(() => {
-    if (!socket) return;
-    const visible = [];
-    const isPtt = status?.ptt || false;
-    if (isCompact) {
-      if (activeMeter === 'swr' && isPtt) visible.push('swr');
-      if (activeMeter === 'alc' && isPtt) visible.push('alc');
-      if (activeMeter === 'vdd' || meterBars) visible.push('vdd');
-    } else {
-      if (isPtt) { visible.push('swr', 'alc', 'vdd'); }
-      else if (meterBars) visible.push('vdd');
-    }
-    socket.emit("set-visible-meters", visible);
-  }, [socket, isCompact, activeMeter, meterBars, status?.ptt]);
-
   // Tell the server which configurable functions/levels this client shows, so it polls only those
   // (#134). Per-socket on the server, so it is re-sent on every (re)connect.
   const controlsPrefs = isCompact ? compactControlsPrefs : phoneControlsPrefs;
@@ -798,6 +783,9 @@ export default function App() {
     mode: status.mode,
     bandwidth: status.bandwidth,
     rfPower: status.rfpower,
+    powerSetting: localRFPower,
+    setPowerSetting: (fraction) => { isDraggingRF.current = true; setLocalRFPower(fraction); },
+    powerRange: rfPowerCapabilities.range,
     rigNumber: rigctldSettings.rigNumber,
     maxWatts: status.maxWatts,
     availableModes,
@@ -805,6 +793,9 @@ export default function App() {
     setFrequency: handleSetFreq,
     setMode: handleSetMode,
   });
+
+  const isTransmitting = connected && (status.ptt || cwKeyActive || !!operating.macros.cwSending);
+  useLayoutEffect(() => { setTransmitting(isTransmitting); }, [isTransmitting]);
 
   // ── Auth gates ────────────────────────────────────────────────────────────
   if (authState === "unknown") {
@@ -866,7 +857,7 @@ export default function App() {
   const statusBar = (
     <StatusBar
       radio={radioState}
-      transmitting={connected && (status.ptt || cwKeyActive || !!operating.macros.cwSending)}
+      transmitting={isTransmitting}
       log={stationLog.log}
       onSetPark={stationLog.setPark}
     />

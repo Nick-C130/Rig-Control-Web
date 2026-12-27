@@ -15,13 +15,13 @@ export function MeterBars({ status, hidden = [] }: { status: RigStatus; hidden?:
   const power = tx ? status.powerMeter ?? 0 : 0;
   const swr = tx ? status.swr ?? 1 : 1;
   const alc = tx ? status.alc ?? 0 : 0;
-  const vdd = status.vdd ?? 0;
+  const vdd = status.vdd;
   const rows = [
     { id: "signal", label: "SIG", frac: (smeter + 54) / 114, value: signalLabel(smeter), color: "bg-emerald-500" },
     { id: "power", label: "PWR", frac: power, value: `${Math.round(power * (status.maxWatts ?? 100))}W`, color: "bg-red-500" },
     { id: "swr", label: "SWR", frac: (swr - 1) / 3, value: swr.toFixed(2), color: swr > 3 ? "bg-red-500" : "bg-amber-500" },
     { id: "alc", label: "ALC", frac: alc, value: alc.toFixed(2), color: "bg-blue-500" },
-    { id: "vdd", label: "VDD", frac: (vdd - 11) / 5, value: `${vdd.toFixed(1)}V`, color: "bg-emerald-500" },
+    { id: "vdd", label: "VDD", frac: ((vdd ?? 11) - 11) / 5, value: vdd === undefined ? "—" : `${vdd.toFixed(1)}V`, color: "bg-emerald-500" },
   ].filter((r) => !hidden.includes(r.id));
   return (
     <div className="flex flex-col gap-1.5" data-testid="meter-bars">
@@ -189,7 +189,7 @@ function formatTooltipLines(meterTab: MeterTab, point: any, maxWatts: number): T
     return [{ label: "SWR", value: (point.swr ?? 1).toFixed(2) }];
   }
   if (meterTab === "vdd") {
-    return [{ label: "VDD", value: `${(point.vdd ?? 0).toFixed(1)}V` }];
+    return [{ label: "VDD", value: point.vdd === undefined ? "—" : `${point.vdd.toFixed(1)}V` }];
   }
   return [{ label: "ALC", value: (point.alc ?? 0).toFixed(5) }];
 }

@@ -566,7 +566,10 @@ function CompactLayout({
         return <VfoPanel variant="compact" {...vfoProps} />;
       }
 
-      case 'smeter':
+      case 'smeter': {
+        // A radio with no voltage meter (the G90) gets no VDD tab or readout.
+        const hasVdd = !rigExtraCapabilities.hiddenMeters?.includes('vdd');
+        const meterTab = !hasVdd && activeMeter === 'vdd' ? 'signal' : activeMeter;
         return (
           <PanelChrome
             isCollapsed={isCompactSMeterCollapsed}
@@ -576,14 +579,14 @@ function CompactLayout({
               <div className="flex items-center justify-between w-full">
                 <div className="flex gap-1">
                   <MeterStyleButton bars={meterBars} onToggle={() => setMeterBars(!meterBars)} />
-                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).map((m) => (
+                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).filter((m) => m !== 'vdd' || hasVdd).map((m) => (
                     <button
                       key={m}
                       onClick={() => setActiveMeter(m)}
                       data-testid={`meter-tab-${m}`}
                       className={cn(
                         "px-2 py-1 rounded text-[0.625rem] font-bold uppercase transition-all",
-                        activeMeter === m
+                        meterTab === m
                           ? (m === 'swr' && (status.swr ?? 1) > 3 ? "bg-red-500 text-white" : "bg-emerald-500 text-white")
                           : (m === 'swr' && (status.swr ?? 1) > 3 ? "text-red-500 bg-red-500/10" : "text-muted hover:bg-ink/5")
                       )}
@@ -606,10 +609,12 @@ function CompactLayout({
                   <span className="text-[0.625rem] font-mono font-bold text-blue-400">
                     {(status.alc ?? 0).toFixed(2)}
                   </span>
-                  <span className="text-line-strong text-[0.5rem]">·</span>
-                  <span className="text-[0.625rem] font-mono font-bold text-emerald-400">
-                    {(status.vdd ?? 0).toFixed(1)}V
-                  </span>
+                  {hasVdd && (<>
+                    <span className="text-line-strong text-[0.5rem]">·</span>
+                    <span className="text-[0.625rem] font-mono font-bold text-emerald-400" data-testid="meter-vdd-readout">
+                      {status.vdd === undefined ? "—" : `${status.vdd.toFixed(1)}V`}
+                    </span>
+                  </>)}
                 </div>
               </div>
             }
@@ -621,11 +626,12 @@ function CompactLayout({
               <MeterBars status={status} hidden={rigExtraCapabilities.hiddenMeters} />
             ) : (
               <div className="h-[120px]" data-testid="meter-chart">
-                <MeterHistoryChart status={status} history={history} meterTab={activeMeter} dense />
+                <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense />
               </div>
             )}
           </PanelChrome>
         );
+      }
 
       case 'video_feed':
         return (

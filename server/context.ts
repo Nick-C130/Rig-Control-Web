@@ -255,7 +255,7 @@ export interface ServerContext {
     rfpower: number;
     rfLevel: number;
     agc: number;
-    vdd: number;
+    vdd?: number;
     vfo: string;
     isSplit: boolean;
     txVFO: string;
@@ -277,7 +277,6 @@ export interface ServerContext {
     serialPortPresent?: boolean;
     timestamp?: number;
   };
-  visibleMeters: string[];
   pollCycleCount: number;
   pollingTimeout: NodeJS.Timeout | null;
   /** Bumped to end the running fast meter loop. */
@@ -570,7 +569,6 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
       rfpower: 0.5,
       rfLevel: 0,
       agc: 6,
-      vdd: 13.8,
       vfo: "VFOA",
       isSplit: false,
       txVFO: "VFOB",
@@ -585,7 +583,6 @@ export function createInitialContext(io: Server, baseDir: string, dataDir: strin
       powerState: 'unknown',
       powerPending: false,
     },
-    visibleMeters: ["swr", "alc"],
     pollCycleCount: 0,
     pollingTimeout: null,
     meterLoopId: 0,

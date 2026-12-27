@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Socket } from "socket.io-client";
 import type { SpectrumData, SpectrumSettings } from "../types";
+import { scopesFrozen } from "../utils/txGate";
 
 const WATERFALL_MAX_LINES = 300;
 
@@ -24,6 +25,9 @@ export function useSpectrum(socket: Socket | null) {
     if (!socket) return;
 
     const onSpectrumData = (data: SpectrumData) => {
+      // Frames taken while transmitting are dropped, so the scope holds its last receive picture.
+      // An empty frame is the radio powering off and still clears it.
+      if (scopesFrozen() && data.amplitudes.length > 0) return;
       latestSpectrumRef.current = data;
       waterfallHistoryRef.current = [
         data.amplitudes,

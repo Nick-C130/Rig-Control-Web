@@ -940,8 +940,10 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     const watched = getWatchedControls(ctx);
 
     if (isSlowPoll) {
-      if (ctx.visibleMeters.includes('vdd')) {
-        vdd = parseFloat(await sendToRig(ctx, "l VD_METER", true).catch(() => "13.8"));
+      // No made-up figure: a radio without the meter (the G90) reports no voltage at all.
+      if (!ctx.rigExtraCaps.hiddenMeters?.includes('vdd')) {
+        const volts = parseFloat(await sendToRig(ctx, "l VD_METER", true).catch(() => ""));
+        if (Number.isFinite(volts)) vdd = volts;
       }
       rfpower = parseFloat(await sendToRig(ctx, "l RFPOWER", true).catch(() => String(rfpower)));
       rflevel = parseFloat(await sendToRig(ctx, "l RF", true).catch(() => "0"));
@@ -1029,7 +1031,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
       rfpower,
       rfLevel: rflevel,
       agc,
-      vdd: parseFloat(vdd as unknown as string),
+      vdd,
       vfo,
       isSplit,
       txVFO,
@@ -1099,7 +1101,6 @@ export function resetRigState(ctx: ServerContext): void {
     alc: 0,
     powerMeter: 0,
     rfpower: 0.5,
-    vdd: 13.8,
     vfo: "VFOA",
     isSplit: false,
     txVFO: "VFOB",
@@ -1859,10 +1860,6 @@ export function registerRigCommHandlers(socket: Socket, ctx: ServerContext): voi
     for (const l of next.levels) {
       if (supported.includes(l)) ctx.pendingQuickPolls.add(`level:${l}`);
     }
-  });
-
-  socket.on("set-visible-meters", (meters: string[]) => {
-    ctx.visibleMeters = meters;
   });
 
   socket.on("set-poll-rate", (rate) => {

@@ -80,7 +80,7 @@ export interface RigStatus {
   alc: number;
   powerMeter: number;
   maxWatts?: number;
-  vdd: number;
+  vdd?: number;
   powerState: 'on' | 'off' | 'unknown';
   powerPending: boolean;
   /** False when rigctld is up but the radio itself has stopped answering. */

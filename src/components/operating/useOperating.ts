@@ -22,6 +22,10 @@ interface Options {
   mode: string;
   bandwidth: number | string;
   rfPower: number | undefined;
+  /** The power slider's position (0..1), which leads the radio while it is being dragged. */
+  powerSetting: number;
+  setPowerSetting: (fraction: number) => void;
+  powerRange: { min: number; max: number };
   rigNumber: number | string;
   /** Full power as the radio reports it, when it does. */
   maxWatts?: number;
@@ -68,6 +72,9 @@ export function useOperating(o: Options): OperatingContextValue {
     licence,
     setLicence: (next: LicenceClass) => setLicenceSettings(prev => ({ ...prev, licence: next })),
     radioMaxWatts,
+    powerSetting: o.powerSetting,
+    setPowerSetting: o.setPowerSetting,
+    powerRange: o.powerRange,
     setRadioMaxWatts: (watts: number) => setLicenceSettings(prev => ({ ...prev, radioMaxWatts: watts > 0 ? Math.min(2000, watts) : null })),
     powerLimitWatts: powerLimitWatts(licence, o.mode, radioMaxWatts),
     warnings,

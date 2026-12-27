@@ -5,6 +5,7 @@ import { COLORMAPS, COLORMAP_NAMES } from "../utils/spectrumColors";
 import { scrollCanvasDown } from "../utils";
 import { lsGet, lsSet, drawDbGridLines, drawFilledSpectrumLine, paintWaterfallRow, paintWaterfallFull } from "../utils/spectrumCanvas";
 import { useAutoLevel } from "../hooks/useAutoLevel";
+import { scopesFrozen } from "../utils/txGate";
 import type { AutoLevelOptions } from "../utils/autoLevel";
 import { averagePowerFrames, binAveragePower, dbToPower, flattenLinearDetrend } from "../utils/wsjtxWaterfall";
 
@@ -215,6 +216,13 @@ function SpectrumAudioPanel({
         const desiredFftSize = waterfallMode === "wsjtx" ? WSJTX_FFT_SIZE : LIVE_FFT_SIZE;
         if (analyser.fftSize !== desiredFftSize) analyser.fftSize = desiredFftSize;
         fftSizeApplied = true;
+      }
+
+      // Held while transmitting: no new rows, and auto floor/ceiling learns nothing from TX audio.
+      if (scopesFrozen()) {
+        powerAccumRef.current = null;
+        schedule();
+        return;
       }
 
       const totalBins = analyser.frequencyBinCount;
