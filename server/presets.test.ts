@@ -32,6 +32,27 @@ describe("saved frequencies", () => {
     expect(fs.existsSync(presetsFile(dataDir, "VK3ABC"))).toBe(true);
   });
 
+  it("keeps temporary ones until the server restarts, and never writes them down", () => {
+    const { ctx } = createTestContext({ dataDir });
+    const open = (id: string) => {
+      const client = createServerSocket(id);
+      ctx.authenticatedSockets.set(id, { callsign: "vk3abc" } as never);
+      registerPresetHandlers(client.socket, ctx);
+      return client;
+    };
+    const temp = { ...preset, id: "2", temp: true };
+    open("a").receive("presets:save", { presets: [preset, temp] });
+
+    const reloaded = open("b");
+    reloaded.receive("presets:get");
+    expect(reloaded.sent.at(-1)!.args[0]).toEqual({ presets: [preset, temp] });
+    expect(JSON.parse(fs.readFileSync(presetsFile(dataDir, "VK3ABC"), "utf8"))).toEqual([preset]);
+
+    const restarted = connect();
+    restarted.receive("presets:get");
+    expect(restarted.sent.at(-1)!.args[0]).toEqual({ presets: [preset] });
+  });
+
   it("ignores anything that is not a list of presets", () => {
     const client = connect();
     client.receive("presets:save", { presets: "junk" });

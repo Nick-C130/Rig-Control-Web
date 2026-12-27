@@ -5,6 +5,10 @@ Newest first. The app shows this under **What's new**.
 ## 27 December 2026
 
 - Noise reduction for received voice, with a weak to strong slider, running on this computer (NR in the Audio Feed).
+- Say a callsign with no button: tick "Listen while the cursor is in the callsign box" in the logbook.
+- The logbook map shows the country and grid square, marked estimated when guessed from the callsign.
+- Spot DX from the logbook.
+- A saved frequency can now be marked Temporary: it shows in amber with a clock and is cleared when the app restarts.
 - Forecast map in the Propagation panel: coverage areas for each band and hour, and a click anywhere graphs the signal there over the next 24 hours.
 - Arrow keys tune the radio: left and right by the selected step, up and down by the next bigger one.
 - Saved frequencies (Presets) can carry a note, and are kept through restarts. Saving one now works in the desktop app.

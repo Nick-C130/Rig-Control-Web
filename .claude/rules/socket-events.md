@@ -38,6 +38,7 @@ Per-message deflate compression (`perMessageDeflate: false`) is explicitly disab
 - `spectrum-data` — Live spectrum frame (shared by both Hamlib UDP and FT4222 paths): `{ id, name, type, length, amplitudes, minLevel, maxLevel, centerFreq, span, lowFreq, highFreq, timestamp }`
 - `yaesu-scope-status` — FT4222 reader process state: `{ running: boolean, error: string | null }`
 - `serial-ports-list` — Result of a `get-serial-ports` request: `{ path: string; label: string }[]`
+- `dx-cluster:spot-info` / `dx-cluster:spot` — client requests with an acknowledgement, to post a DX spot (`server/dxSpot.ts`)
 - `dx-spots-backlog` — Buffered DX-cluster spots (`DxSpot[]`) replayed to a newly-connecting socket; `dx-spot` — one new parsed spot pushed live; `dx-cluster-status` — `{ connected: boolean, error: string | null }`
 - `rig-extra-capabilities` — `{ funcs: string[], levels: Record<name, {min,max,step}>, ctcssTones: number[] }` (tenths of Hz), sent on capability probe and to late joiners; drives the configurable Controls/RF Levels items
 - `debug-flags` — Mirrors server `--debug-*` flags as a `DebugFlags` object to browser clients

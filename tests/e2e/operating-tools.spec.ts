@@ -79,6 +79,11 @@ test.describe('Operating tools', () => {
       await tools.getByLabel('Preset name').fill('Test net');
       await tools.getByLabel('Note').fill('Sundays at eight');
       await tools.getByRole('button', { name: 'Save', exact: true }).click();
+      await tools.getByRole('button', { name: '+ Save current' }).click();
+      await tools.getByLabel('Preset name').fill('Pileup');
+      await tools.getByLabel(/Temporary/).check();
+      await tools.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(tools.getByTestId('preset-temp')).toHaveCount(1);
       await page.evaluate(() => Object.keys(localStorage).filter(k => k.endsWith('freq-presets')).forEach(k => localStorage.removeItem(k)));
       await page.reload();
       // The server is still connected to the rig.
@@ -86,7 +91,11 @@ test.describe('Operating tools', () => {
       await tools.getByRole('button', { name: /Presets/ }).click();
       await expect(tools.getByTestId('preset-note')).toHaveText('Sundays at eight');
       await tools.getByRole('button', { name: 'Edit...' }).click();
+      // A reload is not a restart: the temporary one is still there.
+      await tools.screenshot({ path: '/tmp/presets.png' });
+      await expect(tools.getByTestId('preset-temp')).toHaveCount(1);
       await tools.getByRole('button', { name: 'Delete Test net' }).click();
+      await tools.getByRole('button', { name: 'Delete Pileup' }).click();
       await tools.getByRole('button', { name: 'Done' }).click();
       await tools.getByRole('button', { name: /Presets/ }).click();
 
