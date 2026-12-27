@@ -41,10 +41,10 @@ export function useLogbook(socket: Socket | null) {
   const [canConfigure, setCanConfigure] = useState(false);
 
   const request = useCallback(
-    (event: string, data: unknown = {}): Promise<LogReply> =>
+    (event: string, data: unknown = {}, timeoutMs = REPLY_TIMEOUT_MS): Promise<LogReply> =>
       new Promise((resolve) => {
         if (!socket) return resolve({ ok: false, error: "Not connected to the app" });
-        socket.timeout(REPLY_TIMEOUT_MS).emit(event, data, (err: unknown, reply: LogReply) =>
+        socket.timeout(timeoutMs).emit(event, data, (err: unknown, reply: LogReply) =>
           resolve(err ? { ok: false, error: "The app did not answer" } : reply),
         );
       }),

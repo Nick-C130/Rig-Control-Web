@@ -133,3 +133,30 @@ test.describe('Operating tools', () => {
     }
   });
 });
+
+test.describe('Band scan', () => {
+  let dummy: DummyRigctld;
+  test.beforeAll(async () => { dummy = await startDummyRigctld(REPO_ROOT); });
+  test.afterAll(async () => { await dummy.stop(); });
+
+  test('steps through the section and stops when told', async ({ page }) => {
+    await page.goto('/');
+    await connectToDummy(page, dummy);
+    try {
+      const tools = page.getByTestId('operating-tools');
+      const frequency = page.getByTitle('Click to edit frequency');
+      await frequency.fill('14.030000');
+      await frequency.press('Enter');
+      await expect(tools.getByTestId('scan-status')).toHaveText('CW 14000-14070 kHz', { timeout: 10_000 });
+      // Above anything the Dummy rig's S meter reports, so the scan keeps going.
+      await tools.getByTestId('scan-level').selectOption({ label: 'S9' });
+      await tools.getByTestId('scan-up').click();
+      await expect(tools.getByTestId('scan-status')).toContainText('Scanning up');
+      await expect(frequency).not.toHaveValue('14.030000', { timeout: 10_000 });
+      await tools.getByTestId('scan-stop').click();
+      await expect(tools.getByTestId('scan-up')).toBeVisible();
+    } finally {
+      await disconnectFromDummy(page);
+    }
+  });
+});

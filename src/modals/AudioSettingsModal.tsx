@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn, splitLocalAudioDevices, formatAudioDeviceOption } from "../utils";
 import InputLevelSlider from "../components/InputLevelSlider";
+import NotchFilterSettings from "../components/NotchFilterSettings";
 
 export interface AudioSettingsModalProps {
   isOpen: boolean;
@@ -58,6 +59,7 @@ export interface AudioSettingsModalProps {
   audioContextRef: React.MutableRefObject<AudioContext | null>;
   sidetoneCtxRef: React.MutableRefObject<AudioContext | null>;
   inboundGainRef: React.MutableRefObject<GainNode | null>;
+  analyserNodeRef: React.MutableRefObject<AnalyserNode | null>;
   audioEngineState: { isReady: boolean; error: string | null };
   isBackendEngineCollapsed: boolean;
   onToggleBackendEngineCollapsed: () => void;
@@ -105,6 +107,7 @@ function AudioSettingsModal({
   audioContextRef,
   sidetoneCtxRef,
   inboundGainRef,
+  analyserNodeRef,
   audioEngineState,
   isBackendEngineCollapsed,
   onToggleBackendEngineCollapsed,
@@ -249,6 +252,10 @@ function AudioSettingsModal({
                   />
                   <span className="text-xs text-muted w-8 text-right">{Math.round(inboundVolume * 100)}%</span>
                 </div>
+                <NotchFilterSettings
+                  analyserNodeRef={analyserNodeRef}
+                  canListen={audioStatus === "playing" && localAudioReady && !inboundMuted}
+                />
               </div>
 
               <div className="flex items-center justify-between pt-1">

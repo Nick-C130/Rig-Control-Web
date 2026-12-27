@@ -151,6 +151,34 @@ export function segmentAt(hz: number): Segment | null {
   return bandForFreq(hz)?.segments.find(s => hz >= s.from && hz < s.to) ?? null;
 }
 
+export interface ScanRange { from: number; to: number; step: number; label: string }
+
+const SCAN_USE_LABEL: Record<SegmentUse, string> = { cw: 'CW', data: 'data', voice: 'voice', beacon: 'beacons' };
+
+/**
+ * What a band scan covers: the band-plan section around this frequency (joined to any neighbours
+ * with the same use), and a step to suit the mode. Null outside the band plan.
+ */
+export function scanRange(hz: number, mode: string): ScanRange | null {
+  const band = bandForFreq(hz);
+  if (!band) return null;
+  const { segments } = band;
+  let first = segments.findIndex(s => hz >= s.from && hz <= s.to);
+  if (first < 0) return null;
+  let last = first;
+  const { use } = segments[first];
+  while (segments[first - 1]?.use === use && segments[first - 1].to === segments[first].from) first--;
+  while (segments[last + 1]?.use === use && segments[last + 1].from === segments[last].to) last++;
+  let from = segments[first].from;
+  let to = segments[last].to;
+  const m = mode.toUpperCase();
+  // On sideband the signal sits to one side of the dial, so stop short of that edge.
+  if (m === 'USB') to -= 2000;
+  if (m === 'LSB') from += 2000;
+  const step = m.startsWith('CW') ? 300 : m.startsWith('AM') || m.endsWith('FM') ? 5000 : m === 'USB' || m === 'LSB' ? 1000 : 500;
+  return { from, to, step, label: `${SCAN_USE_LABEL[use]} ${segments[first].from / 1000}-${segments[last].to / 1000} kHz` };
+}
+
 export interface Preset { id: string; label: string; freq: number; mode: string }
 
 const preset = (label: string, khz: number, mode: string): Preset => ({ id: `${label}-${khz}`, label, freq: Math.round(khz * 1000), mode });

@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import type { Socket } from "socket.io-client";
 import { Headphones, Volume2, VolumeX, Mic, MicOff, Settings } from "lucide-react";
 import { cn } from "../utils";
 import type { AudioSettings } from "../types";
+import { getNotch, setNotch, subscribeNotch } from "../utils/notchFilter";
 
 export interface AudioFeedHeaderActionsProps {
   variant: "phone" | "compact";
@@ -34,6 +35,7 @@ export function AudioFeedHeaderActions({
   setIsAudioSettingsOpen,
 }: AudioFeedHeaderActionsProps) {
   const settingsIconSize = 13; // matches the Spectrum Scope panel gear
+  const notch = useSyncExternalStore(subscribeNotch, getNotch);
 
   return (
     <div className="flex items-center gap-2">
@@ -94,6 +96,19 @@ export function AudioFeedHeaderActions({
           </button>
         </div>
       )}
+      <button
+        onClick={() => setNotch({ enabled: !notch.enabled })}
+        aria-pressed={notch.enabled}
+        className={cn(
+          "px-1.5 py-0.5 rounded-lg text-[0.5rem] uppercase font-bold border transition-all",
+          notch.enabled
+            ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+            : "text-muted border-line hover:bg-line"
+        )}
+        title={`Computer notch filter at ${notch.freq} Hz (${notch.enabled ? "on" : "off"}). Frequency and width are under the gear.`}
+      >
+        Notch
+      </button>
       <button
         onClick={() => setIsAudioSettingsOpen(true)}
         className={cn(

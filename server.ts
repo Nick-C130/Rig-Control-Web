@@ -14,6 +14,7 @@ import { sendToRig, startPolling, stopPolling, registerRigCommHandlers, releaseP
 import { initAudioEngine, stopAudio, registerAudioHandlers } from "./server/audio.ts";
 import { autoStartAudio } from "./server/audioAutostart.ts";
 import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwText, stopCwTick, registerCwHandlers } from "./server/cw.ts";
+import { registerScanHandlers } from "./server/scan.ts";
 import { registerVoiceKeyerHandlers, stopVoiceKeyer } from "./server/voiceKeyer.ts";
 import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
@@ -27,6 +28,7 @@ import { startYaesuScope, stopYaesuScope } from "./server/yaesuScope.ts";
 import { startIqScope, stopIqScope } from "./server/iqScope.ts";
 import { startDxCluster, stopDxCluster } from "./server/dxCluster.ts";
 import { createLogbook } from "./server/logbook.ts";
+import { createParks } from "./server/parks.ts";
 import { createBandPicker } from "./server/bandpicker/recorder.ts";
 import { createVoiceFill } from "./server/voiceFill.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
@@ -180,6 +182,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
 
   // Local QSO log, Wavelog sync and radio-state push
   const logbook = createLogbook(ctx, dataDir);
+  const parks = createParks(ctx, dataDir);
   logbook.start();
   const bandPicker = createBandPicker(ctx, dataDir, logbook);
   const voiceFill = createVoiceFill(ctx, dataDir);
@@ -292,6 +295,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     socket.emit("debug-flags", debugFlags);
 
     registerRigCommHandlers(socket, ctx);
+    registerScanHandlers(socket, ctx);
     registerRigctldHandlers(socket, ctx);
     registerAudioHandlers(socket, ctx, clientId);
     registerCwHandlers(socket, ctx);
@@ -307,6 +311,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerAdminHandlers(socket, ctx);
     logbook.register(socket);
     voiceFill.register(socket);
+    parks.register(socket);
     bandPicker.register(socket);
     registerDiagnosticsHandlers(socket, ctx);
     registerSettingsHandlers(
