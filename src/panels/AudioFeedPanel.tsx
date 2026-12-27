@@ -6,7 +6,7 @@ import type { AudioSettings } from "../types";
 import { getNotch, setNotch, subscribeNotch } from "../utils/notchFilter";
 import { getNoiseReduction, setNoiseReduction, subscribeNoiseReduction, NR_MIN_DB, NR_MAX_DB } from "../utils/noiseReduction";
 import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
-import { getRxRecording, startRxRecording, finishRxRecording, POST_ROLL_SECONDS, subscribeRxRecording } from "../utils/rxRecorder";
+import { getRxRecording, startRxRecording, stopRxRecording, PRE_ROLL_SECONDS, subscribeRxRecording } from "../utils/rxRecorder";
 import { AutoRecordButtons } from "../components/AutoRecordControls";
 
 export interface AudioFeedHeaderActionsProps {
@@ -120,7 +120,7 @@ export function AudioFeedHeaderActions({
             className={cn("h-1 accent-emerald-500 cursor-pointer", variant === "phone" ? "w-14" : "w-24")}
           />
           <button
-            onClick={() => (rx.recording ? finishRxRecording() : startRxRecording())}
+            onClick={() => (rx.recording ? stopRxRecording() : startRxRecording())}
             disabled={!rx.recording && !canRecord}
             aria-pressed={rx.recording}
             data-testid="record-rx"
@@ -129,11 +129,10 @@ export function AudioFeedHeaderActions({
               rx.recording ? "bg-red-500/10 text-red-500 border-red-500/30" : "text-muted border-line hover:bg-line",
               !rx.recording && !canRecord && "opacity-30 cursor-not-allowed"
             )}
-            title={rx.ending ? "Taking the last seconds; click to save now"
-              : rx.recording ? `Stop and save the recording (keeps ${POST_ROLL_SECONDS} more seconds)`
-              : "Record receive audio to a WAV file"}
+            title={rx.recording ? "Stop and save the recording"
+              : `Record receive audio to a WAV file, including the ${PRE_ROLL_SECONDS} seconds before you press`}
           >
-            {rx.recording ? <><Square size={8} fill="currentColor" />{rx.ending ? "Saving" : recordTime}</> : <><Circle size={8} fill="currentColor" />Rec</>}
+            {rx.recording ? <><Square size={8} fill="currentColor" />{recordTime}</> : <><Circle size={8} fill="currentColor" />Rec</>}
           </button>
           <AutoRecordButtons />
         </>

@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getRxRecording, pushRxAudio, recordingFileName, finishRxRecording, startRxRecording, stopRxRecording, MAX_RX_SECONDS, RX_SAMPLE_RATE } from './rxRecorder';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getRxRecording, pushRxAudio, recordingFileName, startRxRecording, stopRxRecording, MAX_RX_SECONDS, RX_SAMPLE_RATE } from './rxRecorder';
 
 describe('receive audio recorder', () => {
+  // Far enough ahead that audio left over from the test before counts as old.
+  let now = 0;
+  beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(now += 10_000); });
   afterEach(() => { stopRxRecording(); vi.restoreAllMocks(); });
 
   function captureDownload() {
@@ -26,9 +29,8 @@ describe('receive audio recorder', () => {
     expect(getRxRecording().recording).toBe(false);
   });
 
-  it('ignores audio when not recording and saves nothing when empty', () => {
+  it('saves nothing when no audio arrived', () => {
     const saved = captureDownload();
-    pushRxAudio(new Float32Array(10));
     startRxRecording();
     stopRxRecording();
     expect(saved.name).toBeUndefined();
@@ -49,16 +51,21 @@ describe('receive audio recorder', () => {
     expect(recordingFileName(new Date('2026-12-27T08:49:02.123Z'))).toBe('rx-2026-12-27_08-49-02Z.wav');
   });
 
-  it('takes 2 more seconds after Stop, then saves', () => {
+  it('includes the 2 seconds before Rec was pressed', () => {
     const saved = captureDownload();
+    for (let i = 0; i < 50; i++) pushRxAudio(new Float32Array(RX_SAMPLE_RATE / 10));
     startRxRecording();
+    expect(getRxRecording().seconds).toBe(2);
     pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
-    finishRxRecording();
-    pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
-    expect(getRxRecording()).toMatchObject({ recording: true, ending: true });
-    pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
-    expect(getRxRecording().recording).toBe(false);
+    stopRxRecording();
     expect(saved.blob!.size).toBe(44 + 3 * RX_SAMPLE_RATE * 2);
+  });
+
+  it('leaves out old audio when none has arrived lately', () => {
+    pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
+    vi.mocked(Date.now).mockReturnValue(now + 5000);
+    startRxRecording();
+    expect(getRxRecording().seconds).toBe(0);
   });
 
 });

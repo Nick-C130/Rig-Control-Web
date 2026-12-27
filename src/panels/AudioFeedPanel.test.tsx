@@ -59,8 +59,6 @@ describe("AudioFeedHeaderActions volume and recording", () => {
     expect(getRxRecording().recording).toBe(true);
     expect(button.textContent).toBe("0:00");
     fireEvent.click(button);
-    expect(button.textContent).toBe("Saving");
-    fireEvent.click(button);
     expect(getRxRecording().recording).toBe(false);
   });
 

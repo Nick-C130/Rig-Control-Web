@@ -543,8 +543,9 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
               if ((needPcm || needWaterfall || needWsjtx) && playbackNodeRef.current) {
                 playbackNodeRef.current.port.postMessage({ type: 'pcm', pcm: float32Data });
               }
+              // Always, so Rec can include the seconds before it was pressed.
+              if (isPlaying) pushRxAudio(float32Data);
               if (needRecord) {
-                pushRxAudio(float32Data);
                 pushAutoRxAudio(float32Data);
               }
               if (needCw) {
