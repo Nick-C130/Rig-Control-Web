@@ -567,9 +567,9 @@ function CompactLayout({
       }
 
       case 'smeter': {
-        // A radio with no voltage meter (the G90) gets no VDD tab or readout.
-        const hasVdd = !rigExtraCapabilities.hiddenMeters?.includes('vdd');
-        const meterTab = !hasVdd && activeMeter === 'vdd' ? 'signal' : activeMeter;
+        // A meter the radio gives no reading for (all but the signal one on a G90) is left out.
+        const has = (m: string) => !rigExtraCapabilities.hiddenMeters?.includes(m);
+        const meterTab = has(activeMeter) ? activeMeter : 'signal';
         return (
           <PanelChrome
             isCollapsed={isCompactSMeterCollapsed}
@@ -579,7 +579,7 @@ function CompactLayout({
               <div className="flex items-center justify-between w-full">
                 <div className="flex gap-1">
                   <MeterStyleButton bars={meterBars} onToggle={() => setMeterBars(!meterBars)} />
-                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).filter((m) => m !== 'vdd' || hasVdd).map((m) => (
+                  {!meterBars && (['signal', 'swr', 'alc', 'vdd'] as const).filter(has).map((m) => (
                     <button
                       key={m}
                       onClick={() => setActiveMeter(m)}
@@ -591,25 +591,29 @@ function CompactLayout({
                           : (m === 'swr' && (status.swr ?? 1) > 3 ? "text-red-500 bg-red-500/10" : "text-muted hover:bg-ink/5")
                       )}
                     >
-                      {m === 'signal' ? 'SIG/PWR' : m}
+                      {m === 'signal' ? (has('power') ? 'SIG/PWR' : 'SIG') : m}
                     </button>
                   ))}
                 </div>
                 <div className={cn("items-center gap-1.5", meterBars && !isCompactSMeterCollapsed ? "hidden" : "flex")} data-testid="meter-readout-summary">
                   <span className={cn("text-[0.625rem] font-mono font-bold", status.ptt ? "text-red-500" : "text-emerald-500")}>
-                    {status.ptt
+                    {status.ptt && has('power')
                       ? `${Math.round((status.powerMeter ?? 0) * (status.maxWatts ?? 100))}W`
                       : (status.smeter ?? -54) > 0 ? `S9+${status.smeter}dB` : `S${Math.round(((status.smeter ?? -54) + 54) / 6)}`}
                   </span>
-                  <span className="text-line-strong text-[0.5rem]">·</span>
-                  <span className={cn("text-[0.625rem] font-mono font-bold", (status.swr ?? 1) > 3 ? "text-red-500" : "text-amber-500")}>
-                    {(status.swr ?? 1).toFixed(2)}
-                  </span>
-                  <span className="text-line-strong text-[0.5rem]">·</span>
-                  <span className="text-[0.625rem] font-mono font-bold text-blue-400">
-                    {(status.alc ?? 0).toFixed(2)}
-                  </span>
-                  {hasVdd && (<>
+                  {has('swr') && (<>
+                    <span className="text-line-strong text-[0.5rem]">·</span>
+                    <span className={cn("text-[0.625rem] font-mono font-bold", (status.swr ?? 1) > 3 ? "text-red-500" : "text-amber-500")}>
+                      {(status.swr ?? 1).toFixed(2)}
+                    </span>
+                  </>)}
+                  {has('alc') && (<>
+                    <span className="text-line-strong text-[0.5rem]">·</span>
+                    <span className="text-[0.625rem] font-mono font-bold text-blue-400">
+                      {(status.alc ?? 0).toFixed(2)}
+                    </span>
+                  </>)}
+                  {has('vdd') && (<>
                     <span className="text-line-strong text-[0.5rem]">·</span>
                     <span className="text-[0.625rem] font-mono font-bold text-emerald-400" data-testid="meter-vdd-readout">
                       {status.vdd === undefined ? "—" : `${status.vdd.toFixed(1)}V`}
@@ -626,7 +630,7 @@ function CompactLayout({
               <MeterBars status={status} hidden={rigExtraCapabilities.hiddenMeters} />
             ) : (
               <div className="h-[120px]" data-testid="meter-chart">
-                <MeterHistoryChart status={status} history={history} meterTab={meterTab} dense />
+                <MeterHistoryChart status={status} history={history} meterTab={meterTab} hidden={rigExtraCapabilities.hiddenMeters} dense />
               </div>
             )}
           </PanelChrome>

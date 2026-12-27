@@ -667,6 +667,7 @@ function PhoneLayout({
                 setMeterTab={setPhoneMeterTab}
                 bars={meterBars}
                 onToggleBars={() => setMeterBars(!meterBars)}
+                hiddenMeters={rigExtraCapabilities.hiddenMeters}
               />
             }
             bodyClassName="p-3"

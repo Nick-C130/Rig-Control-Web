@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MeterBars } from "./TabbedMeterPanel";
+import { MeterBars, TabbedMeterHeaderContent } from "./TabbedMeterPanel";
 import { DEFAULT_STATUS } from "../constants";
 
 const bar = (id: string) => screen.getByTestId(`meter-bar-${id}`).style.width;
@@ -29,5 +29,15 @@ describe("MeterBars voltage", () => {
   it("shows a dash, not a made-up figure, until the radio reports one", () => {
     render(<MeterBars status={DEFAULT_STATUS} />);
     expect(screen.getByTestId("meter-bar-vdd").parentElement?.nextElementSibling?.textContent).toBe("—");
+  });
+});
+
+describe("meter tabs on a radio with only a signal meter", () => {
+  const hidden = ["power", "swr", "alc", "vdd"];
+  it("offers no tab or readout for the others", () => {
+    render(<TabbedMeterHeaderContent isCollapsed={false} status={DEFAULT_STATUS} meterTab="swr" setMeterTab={() => {}} bars={false} onToggleBars={() => {}} hiddenMeters={hidden} />);
+    expect(screen.getByRole("button", { name: "SIG" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /swr|alc/i })).toBeNull();
+    expect(screen.queryByText("1.00")).toBeNull();
   });
 });

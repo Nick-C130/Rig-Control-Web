@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { dedupeRadiosById, isRigctldSettingsValid } from './useRigctld';
+import { dedupeRadiosById, isRigctldSettingsValid, useRigctld } from './useRigctld';
+import { act, renderHook } from '@testing-library/react';
+import { FakeSocket } from '../../tests/helpers/fakeSocket';
 import type { RigctldSettings } from '../types';
 
 function validSettings(overrides: Partial<RigctldSettings> = {}): RigctldSettings {
@@ -68,5 +70,14 @@ describe('dedupeRadiosById', () => {
   it('preserves order of first-seen unique ids', () => {
     const list = [{ id: 'b' }, { id: 'a' }, { id: 'b' }];
     expect(dedupeRadiosById(list).map((r) => r.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('useRigctld hidden meters', () => {
+  it('passes on which meters the radio cannot read', () => {
+    const socket = new FakeSocket();
+    const { result } = renderHook(() => useRigctld({ socket: socket.asSocket() }));
+    act(() => socket.serverEmit('rig-extra-capabilities', { funcs: [], levels: {}, ctcssTones: [], hiddenMeters: ['power', 'swr', 'alc', 'vdd'] }));
+    expect(result.current.rigExtraCapabilities.hiddenMeters).toEqual(['power', 'swr', 'alc', 'vdd']);
   });
 });

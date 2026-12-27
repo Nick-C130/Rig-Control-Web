@@ -153,7 +153,7 @@ export function useRigctld({ socket }: UseRigctldOptions) {
     };
 
     const onRigExtraCapabilities = (data: RigExtraCapabilities) => {
-      setRigExtraCapabilities({ funcs: data?.funcs ?? [], levels: data?.levels ?? {}, ctcssTones: data?.ctcssTones ?? [] });
+      setRigExtraCapabilities({ funcs: data?.funcs ?? [], levels: data?.levels ?? {}, ctcssTones: data?.ctcssTones ?? [], hiddenMeters: data?.hiddenMeters });
     };
 
     const onAnfCapabilities = (data: { supported: boolean }) => {
