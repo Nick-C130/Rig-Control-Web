@@ -17,7 +17,7 @@ let commands: string[];
 
 function makeCtx(overrides: Partial<ServerContext> = {}): ServerContext {
   return {
-    io: { emit: vi.fn(), to: vi.fn(() => ({ emit: vi.fn() })), sockets: { adapter: { rooms: new Map() } } },
+    io: { emit: vi.fn(), to: vi.fn(() => ({ emit: vi.fn() })) },
     isConnected: true,
     audioStatus: "playing",
     audioOutputProcess: {},
@@ -57,21 +57,14 @@ describe("voice keyer", () => {
     await vi.waitFor(() => expect(releasePtt).toHaveBeenCalled());
   });
 
-  it("sends the clip to the operator only when they are monitoring", async () => {
-    for (const monitoring of [false, true]) {
-      const emit = vi.fn();
-      const to = vi.fn(() => ({ emit }));
-      const rooms = new Map(monitoring ? [["clip-monitor", new Set(["s1"])]] : []);
-      const ctx = makeCtx({ io: { emit: vi.fn(), to, sockets: { adapter: { rooms } } } } as unknown as Partial<ServerContext>);
-      await playClip(ctx, "s1", dir, 0);
-      if (monitoring) {
-        expect(to).toHaveBeenCalledWith("s1");
-        expect(emit).toHaveBeenCalledWith("voice-keyer:on-air", { slot: 0, pcm: Buffer.concat(toFrames(Buffer.alloc(FRAME_BYTES * 5, 1))) });
-      } else {
-        expect(emit).not.toHaveBeenCalled();
-      }
-      await stopVoiceKeyer(ctx);
-    }
+  it("sends the clip to the operator who keyed it, to be heard on their computer", async () => {
+    const emit = vi.fn();
+    const to = vi.fn(() => ({ emit }));
+    const ctx = makeCtx({ io: { emit: vi.fn(), to } } as unknown as Partial<ServerContext>);
+    await playClip(ctx, "s1", dir, 0);
+    expect(to).toHaveBeenCalledWith("s1");
+    expect(emit).toHaveBeenCalledWith("voice-keyer:on-air", { slot: 0, pcm: Buffer.concat(toFrames(Buffer.alloc(FRAME_BYTES * 5, 1))) });
+    await stopVoiceKeyer(ctx);
   });
 
   it("refuses in CW, without backend audio or already transmitting", async () => {

@@ -291,7 +291,7 @@ function AudioSettingsModal({
                   />
                 )}
                 <p className="text-[0.625rem] text-faint">
-                  Plays your mic while you transmit from this device, and the voice clips you send. Plug headphones in first; on speakers it will feed back.
+                  Plays your mic while you transmit from this device. Voice clips you send are always played. Plug headphones in first; on speakers it will feed back.
                   Stays on after a restart; turns off if an output device is unplugged while the app is open.
                 </p>
               </div>

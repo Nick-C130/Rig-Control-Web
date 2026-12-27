@@ -57,13 +57,11 @@ describe("useTxMonitor", () => {
     expect(ctx.suspend).not.toHaveBeenCalled();
     act(() => hook.result.current.setTxMonitor(false));
     expect(ctx.close).toHaveBeenCalled();
-    expect(socket.emit).toHaveBeenLastCalledWith("voice-keyer:monitor", false);
   });
 
   it("plays a voice clip instead of the mic, and stops with it", () => {
     const { socket, hook } = setup();
     act(() => hook.result.current.setTxMonitor(true));
-    expect(socket.emit).toHaveBeenLastCalledWith("voice-keyer:monitor", true);
     const [ctx] = contexts;
     socket.fire("voice-keyer:state", { playing: 0 });
     socket.fire("rig-status", { ptt: true });
@@ -74,6 +72,16 @@ describe("useTxMonitor", () => {
     socket.fire("voice-keyer:state", { playing: null });
     socket.fire("rig-status", { ptt: false });
     expect(ctx.clips[0].stop).toHaveBeenCalled();
+  });
+
+  it("plays a sent clip with the monitor off, on an output of its own", () => {
+    const { socket } = setup();
+    socket.fire("voice-keyer:on-air", { slot: 0, pcm: new Int16Array([0, 1000]).buffer });
+    const [ctx] = contexts;
+    expect(ctx.clips[0].start).toHaveBeenCalled();
+    expect(ctx.state).toBe("running");
+    socket.fire("voice-keyer:state", { playing: null });
+    expect(ctx.close).toHaveBeenCalled();
   });
 
   it("remembers the setting, and drops it for the session only when an output disappears", async () => {
