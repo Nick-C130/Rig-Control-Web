@@ -4,6 +4,7 @@ import { Headphones, Volume2, VolumeX, Mic, MicOff, Settings, Circle, Square } f
 import { cn } from "../utils";
 import type { AudioSettings } from "../types";
 import { getNotch, setNotch, subscribeNotch } from "../utils/notchFilter";
+import { getNoiseReduction, setNoiseReduction, subscribeNoiseReduction, NR_MIN_DB, NR_MAX_DB } from "../utils/noiseReduction";
 import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
 import { getRxRecording, startRxRecording, stopRxRecording, subscribeRxRecording } from "../utils/rxRecorder";
 
@@ -38,6 +39,7 @@ export function AudioFeedHeaderActions({
 }: AudioFeedHeaderActionsProps) {
   const settingsIconSize = 13; // matches the Spectrum Scope panel gear
   const notch = useSyncExternalStore(subscribeNotch, getNotch);
+  const nr = useSyncExternalStore(subscribeNoiseReduction, getNoiseReduction);
   const volume = useSyncExternalStore(subscribeVolume, getVolume);
   const rx = useSyncExternalStore(subscribeRxRecording, getRxRecording);
   const volumePercent = Math.round(volume * 100);
@@ -45,7 +47,7 @@ export function AudioFeedHeaderActions({
   const recordTime = `${Math.floor(rx.seconds / 60)}:${String(rx.seconds % 60).padStart(2, "0")}`;
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {audioStatus === "playing" && !localAudioReady ? (
         <button
           onClick={handleJoinAudio}
@@ -132,6 +134,34 @@ export function AudioFeedHeaderActions({
           </button>
         </>
       )}
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => setNoiseReduction({ enabled: !nr.enabled })}
+          aria-pressed={nr.enabled}
+          aria-label="Computer noise reduction"
+          className={cn(
+            "px-1.5 py-0.5 rounded-lg text-[0.5rem] uppercase font-bold border transition-all",
+            nr.enabled
+              ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/30"
+              : "text-muted border-line hover:bg-line"
+          )}
+          title={`Computer noise reduction, up to ${nr.cutDb} dB (${nr.enabled ? "on" : "off"}). The weak to strong slider appears while it is on, and is under the gear.`}
+        >
+          NR
+        </button>
+        {/* No room on a phone header; there it is under the gear. */}
+        {nr.enabled && variant === "compact" && (
+          <input
+            type="range" min={NR_MIN_DB} max={NR_MAX_DB} step={1}
+            value={nr.cutDb}
+            onChange={(e) => setNoiseReduction({ cutDb: Number(e.target.value) })}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Noise reduction strength"
+            title={`Noise reduction: weak to strong, up to ${nr.cutDb} dB`}
+            className="h-1 w-16 accent-emerald-500 cursor-pointer"
+          />
+        )}
+      </div>
       <button
         onClick={() => setNotch({ enabled: !notch.enabled })}
         aria-pressed={notch.enabled}

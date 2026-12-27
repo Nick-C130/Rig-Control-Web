@@ -83,6 +83,16 @@ Turn it **off** if you're sending audio that isn't speech and don't want it proc
 
 ---
 
+#### Noise Reduction
+
+**Noise reduction** quietens steady background hiss on received voice. It runs on the computer you are listening on, needs no internet, and works with any radio. Press **NR** in the Audio Feed header to turn it on or off. While it is on, a slider beside the button goes from weak to strong; the same slider is in Audio Settings under Local Client Audio (on a phone, only there).
+
+- The slider sets the most the noise is turned down, from 5 to 25 dB. Start near the weak end and stop when voices begin to sound hollow.
+- Static crashes are reduced less than steady hiss.
+- It adds about 40 ms of delay to what you hear.
+- Only what you hear changes. FT8, CW decoding, WSJT-X, the audio waterfall and recordings all get the original audio.
+- It is made for voice. A tone that stays on for more than about a second is treated as noise and turned down.
+
 ### Configuring Backend Audio
 
 > The backend audio settings are configured once on the server (the shack computer). They do not need to be changed when connecting from a different device.

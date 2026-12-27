@@ -679,6 +679,7 @@ function CompactLayout({
             icon={<Radio size={12} />}
             isCollapsed={isAudioFeedCollapsed}
             setIsCollapsed={setIsAudioFeedCollapsed}
+            wrapActions
             headerActions={
               <AudioFeedHeaderActions
                 variant="compact"

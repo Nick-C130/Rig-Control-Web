@@ -4,6 +4,7 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Noise reduction for received voice, with a weak to strong slider, running on this computer (NR in the Audio Feed).
 - Headphone or speaker volume slider and a Rec button for receive audio in the Audio Feed.
 - The audio waterfall keeps a fixed 0 to 3 kHz scale and marks each transmission with a red line.
 - Notes and What's new: jot requests and field notes in the app, then copy or download them.

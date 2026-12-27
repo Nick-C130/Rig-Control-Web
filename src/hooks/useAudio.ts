@@ -7,6 +7,7 @@ import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevic
 import { useTxMonitor } from "./useTxMonitor";
 import { RAW_MIC } from "../utils/voiceRecord";
 import { createNotchRoute, getNotch, subscribeNotch } from "../utils/notchFilter";
+import { createNoiseReductionRoute, getNoiseReduction, subscribeNoiseReduction } from "../utils/noiseReduction";
 import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
 import { getRxRecording, pushRxAudio, stopRxRecording, subscribeRxRecording } from "../utils/rxRecorder";
 
@@ -68,6 +69,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const inboundGainRef = useRef<GainNode | null>(null);
   const analyserNodeRef = useRef<AnalyserNode | null>(null);
   const notchRouteRef = useRef<ReturnType<typeof createNotchRoute> | null>(null);
+  const noiseReductionRouteRef = useRef<ReturnType<typeof createNoiseReductionRoute> | null>(null);
   const captureNodeRef = useRef<AudioWorkletNode | null>(null);
   const opusDecoderRef = useRef<any>(null);
   const opusEncoderRef = useRef<any>(null);
@@ -123,6 +125,14 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   }, [inboundMuted, inboundVolume, applyInboundMute]);
 
   useEffect(() => subscribeNotch(() => notchRouteRef.current?.update(getNotch())), []);
+
+  // Out of the path while muted: nobody hears it, and it costs CPU (battery).
+  const applyNoiseReduction = useCallback(() => {
+    const nr = getNoiseReduction();
+    noiseReductionRouteRef.current?.update({ ...nr, enabled: nr.enabled && !inboundMutedRef.current });
+  }, []);
+  useEffect(() => subscribeNoiseReduction(applyNoiseReduction), [applyNoiseReduction]);
+  useEffect(() => { applyNoiseReduction(); }, [inboundMuted, applyNoiseReduction]);
 
   // Collapse backend engine panel when audio starts playing — skipped once
   // the user has manually re-expanded it (see userExpandedBackendEngineRef),
@@ -464,8 +474,11 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
           inboundGainRef.current = gainNode;
           applyInboundMute();
           playbackNodeRef.current.connect(analyserNode);
-          notchRouteRef.current = createNotchRoute(ctx, analyserNode, gainNode);
+          const notchOut = ctx.createGain();
+          notchRouteRef.current = createNotchRoute(ctx, analyserNode, notchOut);
           notchRouteRef.current.update(getNotch());
+          noiseReductionRouteRef.current = createNoiseReductionRoute(ctx, notchOut, gainNode);
+          applyNoiseReduction();
           gainNode.connect(ctx.destination);
 
           // WSJTX dual output: tap from analyserNode (before gain) so mute/volume
@@ -567,7 +580,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     } finally {
       localAudioInitInFlightRef.current = false;
     }
-  }, [stopMicCapture, applyInboundMute]);
+  }, [stopMicCapture, applyInboundMute, applyNoiseReduction]);
 
   const attemptAutoJoin = useCallback(() => {
     if (shouldAttemptAutoJoin(audioStatusRef.current, localAudioReadyRef.current, hasGesturedRef.current, authenticatedRef.current)) {
