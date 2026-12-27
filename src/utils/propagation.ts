@@ -61,6 +61,16 @@ export function gridToLatLon(grid: string): LatLon | null {
   return { lat, lon };
 }
 
+/** The 6 character locator containing a point. */
+export function latLonToGrid({ lat, lon }: LatLon): string {
+  // Just inside the top and right edges, so they stay in the last square.
+  const x = Math.min(359.9999, Math.max(0, lon + 180));
+  const y = Math.min(179.9999, Math.max(0, lat + 90));
+  const letter = (base: number, i: number) => String.fromCharCode(base + Math.floor(i));
+  return letter(65, x / 20) + letter(65, y / 10) + Math.floor((x % 20) / 2) + Math.floor(y % 10)
+    + letter(65, (x % 2) * 12) + letter(65, (y % 1) * 24);
+}
+
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
 

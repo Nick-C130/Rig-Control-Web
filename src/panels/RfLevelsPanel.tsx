@@ -64,6 +64,8 @@ function ExtraLevelSlider({ def, range, value, connected, wrapperClass, sliderCl
   );
 }
 
+const RF_GAIN_STEP_PCT = 5;
+
 export interface RfLevelsPanelProps {
   variant: "phone" | "compact";
   connected: boolean;
@@ -127,6 +129,9 @@ export default function RfLevelsPanel({
   // Built-in sliders are shown unless the user hid them; their own capability checks still apply.
   const showBuiltin = (key: string) => visibilityOverrides[key] !== false;
 
+  // Whole percent, in steps of 5 unless the radio's own steps are coarser.
+  const rfGainStep = Math.max(RF_GAIN_STEP_PCT, Math.round(rfLevelCapabilities.range.step * 100));
+
   const sliders = (
     <>
       {/* RF Power */}
@@ -166,10 +171,10 @@ export default function RfLevelsPanel({
             </div>
             <input
               type="range"
-              min={rfLevelCapabilities.range.min} max={rfLevelCapabilities.range.max} step={rfLevelCapabilities.range.step}
-              value={localRFLevel}
+              min={Math.round(rfLevelCapabilities.range.min * 100)} max={Math.round(rfLevelCapabilities.range.max * 100)} step={rfGainStep}
+              value={Math.round(localRFLevel * 100)}
               disabled={!connected}
-              onChange={(e) => { isDraggingRFLevel.current = true; setLocalRFLevel(parseFloat(e.target.value)); }}
+              onChange={(e) => { isDraggingRFLevel.current = true; setLocalRFLevel(parseFloat(e.target.value) / 100); }}
               data-testid="rflevels-rflevel-slider"
               className={cn(`w-full accent-emerald-500 ${sliderH} bg-app rounded-lg appearance-none cursor-pointer`, !connected && "opacity-50 cursor-not-allowed")}
             />

@@ -249,11 +249,10 @@ export function useRigControl({
     socket?.emit("set-frequency", freq);
   }, [socket, setVfoA, setVfoB]);
 
-  const adjustVfoFrequency = useCallback((targetVfo: 'A' | 'B', steps: number) => {
+  const moveVfo = useCallback((targetVfo: 'A' | 'B', deltaHz: number) => {
     if (!connectedStateRef.current) return;
     const currentFreq = targetVfo === 'A' ? parseInt(vfoARef.current) : parseInt(vfoBRef.current);
-    const stepHz = Math.round(vfoStepRef.current * 1000000);
-    const newFreq = currentFreq + steps * stepHz;
+    const newFreq = currentFreq + deltaHz;
     const newFreqStr = newFreq.toString();
     if (targetVfo === 'A') {
       setVfoA(newFreqStr);
@@ -269,6 +268,10 @@ export function useRigControl({
       setTimeout(() => handleSetFreq(newFreqStr), 100);
     }
   }, [socket, setVfoA, setVfoB, setInputVfoA, setInputVfoB, handleSetFreq, handleSetVFO]);
+
+  const adjustVfoFrequency = useCallback((targetVfo: 'A' | 'B', steps: number) => {
+    moveVfo(targetVfo, steps * Math.round(vfoStepRef.current * 1000000));
+  }, [moveVfo]);
 
   const handleSetMode = useCallback((mode: string) => {
     skipPollsCount.current = 1;
@@ -692,6 +695,7 @@ export function useRigControl({
     handleConnect,
     handleSetFreq,
     adjustVfoFrequency,
+    moveVfo,
     handleSetMode,
     handleSetBw,
     handleSetPTT,

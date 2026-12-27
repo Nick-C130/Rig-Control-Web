@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import CoverageMap from "./CoverageMap";
+import SignalGraph from "./SignalGraph";
 import { cn } from "../utils";
 import { distanceKm, gridToLatLon, normalizeGrid, type LatLon } from "../utils/propagation";
 import {
@@ -14,17 +16,20 @@ interface Settings {
   mode: ForecastMode;
   noise: ForecastNoise;
   power: string;
-  sfi: string; // typed in; empty uses the readings kept from the solar data
+  sfi: string; // typed in; empty uses today's reading, or the average of those kept
+  band: string;
+  zoom: number;
 }
 
 const KEY = "forecast-settings";
-const DEFAULTS: Settings = { open: false, to: "sydney", grid: "", mode: "ssb", noise: "rural", power: "", sfi: "" };
+const DEFAULTS: Settings = { open: false, to: "sydney", grid: "", mode: "ssb", noise: "rural", power: "", sfi: "", band: "20m", zoom: 2 };
 
 function loadSettings(): Settings {
   try {
     const saved = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
     if (!(saved.mode in MODES)) saved.mode = DEFAULTS.mode;
     if (!(saved.noise in NOISE)) saved.noise = DEFAULTS.noise;
+    if (!FORECAST_BANDS.some(b => b[0] === saved.band)) saved.band = DEFAULTS.band;
     return saved;
   } catch {
     return DEFAULTS;
@@ -54,6 +59,8 @@ export default function BandForecast({ home, solarData, stationPower, now }: Pro
   const [readings, setReadings] = useState(loadSfi);
   const [hours, setHours] = useState<ForecastHour[] | null>(null);
   const [error, setError] = useState("");
+  // Hours after this one that the map shows.
+  const [offset, setOffset] = useState(0);
 
   const change = (next: Partial<Settings>) => setSettings(s => {
     const merged = { ...s, ...next };
@@ -68,7 +75,10 @@ export default function BandForecast({ home, solarData, stationPower, now }: Pro
   const destination = DESTINATIONS.find(d => d[0] === settings.to);
   const grid = settings.to === "grid" ? normalizeGrid(settings.grid) : destination?.[2] ?? null;
   const typedSfi = Number(settings.sfi);
-  const sfi = typedSfi >= 60 && typedSfi <= 400 ? typedSfi : averageSfi(readings);
+  // Today's reading when there is one; offline, the average of what was kept.
+  const today = solarData && solarData.solarflux > 0 && now - solarData.fetchedAt < 86_400_000 ? solarData.solarflux : null;
+  const autoSfi = today ?? averageSfi(readings);
+  const sfi = typedSfi >= 60 && typedSfi <= 400 ? typedSfi : autoSfi;
   const power = Number(settings.power || stationPower) || 20;
   const start = Math.floor(now / 3_600_000) * 3_600_000;
 
@@ -96,13 +106,15 @@ export default function BandForecast({ home, solarData, stationPower, now }: Pro
   const newest = readings.at(-1);
   const age = newest ? Math.floor((now - Date.parse(`${newest.day}T12:00:00Z`)) / 86_400_000) : null;
   const storm = solarData && solarData.kindex >= 5 && now - solarData.fetchedAt < 3 * 3_600_000;
+  const band = FORECAST_BANDS.findIndex(b => b[0] === settings.band);
+  const to = destination?.[1] ?? grid;
   const field = "bg-panel-2 border border-line rounded px-1 py-0.5 text-ink";
 
   return (
     <div className="border-t border-line pt-1.5">
       <button type="button" aria-expanded={settings.open} onClick={() => change({ open: !settings.open })}
         className="font-bold uppercase text-muted hover:text-ink">
-        {settings.open ? "▾" : "▸"} Next 24 hours
+        {settings.open ? "▾" : "▸"} Forecast map and next 24 hours
       </button>
       {settings.open && (
         <div className="space-y-1 pt-1" data-testid="band-forecast">
@@ -133,10 +145,33 @@ export default function BandForecast({ home, solarData, stationPower, now }: Pro
             <label className="flex items-center gap-1 text-muted">
               Solar flux
               <input aria-label="Solar flux" inputMode="numeric" className={cn(field, "w-12")} value={settings.sfi}
-                placeholder={String(Math.round(averageSfi(readings) ?? 0) || "")}
+                placeholder={String(Math.round(autoSfi ?? 0) || "")}
                 onChange={e => change({ sfi: e.target.value })} />
             </label>
           </div>
+
+          {home && (
+            <>
+              <div className="flex flex-wrap gap-0.5" role="group" aria-label="Forecast band">
+                {FORECAST_BANDS.map(([name]) => (
+                  <button key={name} type="button" aria-pressed={name === settings.band} onClick={() => change({ band: name })}
+                    className={cn("px-1.5 py-0.5 rounded border", name === settings.band ? "bg-sky-600 border-sky-600 text-white font-bold" : "border-line text-muted hover:text-ink")}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <CoverageMap home={home} target={target} band={band} time={start + offset * 3_600_000}
+                ssn={sfi === null ? null : ssnFromSfi(sfi)} powerWatts={power} noise={settings.noise}
+                zoom={settings.zoom} onZoom={zoom => change({ zoom })}
+                onPick={picked => change({ to: "grid", grid: picked })} />
+              <label className="flex items-center gap-1.5 text-muted">
+                Map time
+                <input type="range" aria-label="Map time" min={0} max={23} value={offset} className="flex-1"
+                  onChange={e => setOffset(Number(e.target.value))} />
+                <span className="w-16 text-ink">{offset === 0 ? "Now" : `${hourLabel(start + offset * 3_600_000)}:00`}</span>
+              </label>
+            </>
+          )}
 
           {!home ? (
             <p className="text-muted">Set your grid square above to get a forecast.</p>
@@ -153,6 +188,8 @@ export default function BandForecast({ home, solarData, stationPower, now }: Pro
           ) : (
             <>
               {storm && <p className="text-red-400">Geomagnetic storm now (K {solarData.kindex}): expect worse than shown.</p>}
+              <SignalGraph title={`${settings.band} to ${to}`} times={hours.map(h => h.time)}
+                snr={hours.map(h => h.snr[band])} now={now} selected={offset} onSelect={setOffset} />
               <p className="text-ink">
                 {Math.round(distanceKm(home, target))} km.{" "}
                 {best && best.r >= 0.1 ? `Best this hour: ${best.band} (${percent(best.r)}).` : "No band looks likely this hour."}
@@ -186,9 +223,11 @@ export default function BandForecast({ home, solarData, stationPower, now }: Pro
             </>
           )}
           <p className="text-[0.55rem] text-faint-2">
-            A typical chance for this month from the VOACAP model, not today's conditions. Assumes a dipole-like
-            antenna at both ends; for a weaker one, enter less power (a quarter of it is 6 dB down).
-            {settings.sfi === "" && age !== null && ` Solar flux averaged over ${readings.length} day${readings.length === 1 ? "" : "s"}, latest ${age <= 0 ? "today" : `${age} days old`}.`}
+            VOACAP model for this month and the solar flux above. The map and graph show the signal reached on at
+            least half of days; storms, sporadic E and local noise are not in it. Assumes a dipole-like antenna at
+            both ends; for a weaker one, enter less power (a quarter of it is 6 dB down).
+            {settings.sfi === "" && today !== null && ` Solar flux ${Math.round(today)}, today's.`}
+            {settings.sfi === "" && today === null && age !== null && ` Offline: solar flux averaged over ${readings.length} day${readings.length === 1 ? "" : "s"}, latest ${age <= 0 ? "today" : `${age} days old`}.`}
           </p>
         </div>
       )}

@@ -22,6 +22,16 @@ test('draws the 24-hour band forecast from the built app', async ({ page }) => {
   await expect(page.getByTestId('forecast-grid').locator('tbody tr')).toHaveCount(8);
   await expect(page.getByTestId('band-forecast')).toContainText(/\d+ km\./);
 
+  // Coverage areas drawn from the real engine, then a click on the map picks a new destination.
+  await page.getByRole('button', { name: '20m', exact: true }).click();
+  const map = page.getByTestId('coverage-map');
+  await expect(map.locator('path[data-level]').first()).toBeAttached({ timeout: 30_000 });
+  await expect(page.getByTestId('signal-graph')).toBeVisible();
+  const box = (await map.boundingBox())!;
+  await map.click({ position: { x: box.width * 0.25, y: box.height * 0.3 } });
+  await expect(page.getByLabel('Destination grid')).toHaveValue(/^[A-R]{2}\d{2}[A-X]{2}$/);
+  await expect(map.locator('path[data-level]').first()).toBeAttached({ timeout: 30_000 });
+
   await page.getByTestId('band-forecast').screenshot({ path: '/tmp/forecast.png' });
 
   if (addedGrid) {
