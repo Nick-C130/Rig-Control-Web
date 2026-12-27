@@ -6,6 +6,9 @@ paths:
   - "src/components/HuntedCheckbox*"
   - "src/utils/huntedSpots.ts"
   - "src/types/solar.ts"
+  - "src/utils/{forecast,propagation}*"
+  - "src/utils/voacap/**"
+  - "src/components/Band{Forecast,ConditionsStrip}*"
 ---
 
 # POTA/SOTA/WWFF/DX spots, solar data, MUF map
@@ -42,3 +45,9 @@ A fourth spot source (`spots_dx` panel, or the "DX" tab in `spots_combo`) for hu
 `PropagationPanel` (panel type `propagation`) has two parts. `BandConditionsStrip` rates each HF band from the hamqsl `hfBands` pairs (no rating for 160 m/60 m), showing the day or night column by the sun's position at the saved grid; `bandCondition()` in `src/utils/propagation.ts` is the shared helper. The map is fed by `server/pskReporter.ts`, which owns the app's single MQTT connection to PSK Reporter (`mqtts://mqtt.pskreporter.info:1884`, override with `RCW_PSK_URL`). Server modules use `subscribePsk(topicFilters, { onSpot, onStatus })`, which returns an unsubscribe function, connects on the first subscriber, disconnects on the last and delivers each spot (by `sq`) once per subscriber. The browser sends `psk:watch {call, grid}` (topics are built and validated server-side) and gets `psk:spot`/`psk:status`; `usePskReporter` keeps up to 60 minutes of spots (the feed has no history). The station callsign and grid are the logbook's (`log:get`/`log:state`/`log:set-station`), so nothing connects until one is set; the e2e config points `RCW_PSK_URL` at a dead port. `src/assets/worldLand.ts` is a one-off conversion of Natural Earth 110 m land, so the map needs no tile server. PSK Reporter's terms require the visible credit line.
 
 - **Range**: all four spot tables have a Range column from the logbook's selected station grid (`station.myGrid`) and sort nearest first by default (`src/utils/spotRange.ts`); stations with no position go last, and with no grid set the order is newest first. POTA uses `api.pota.app/spot/activator` (one row per activator with park coordinates; plain `/spot/` has none) and WWFF its own coordinates; SOTA and DX have none, so they use a rough centre from the callsign, shown with `~`.
+
+### 24-hour band forecast
+
+`BandForecast` (inside `PropagationPanel`, closed by default) shows the chance per band and hour from the logbook grid to one destination. It runs entirely in the browser and needs no internet: `src/utils/voacap/` is a TypeScript translation of DVOACAP (MIT, see its `NOTICE.md`) and the CCIR coefficient files in `voacap/data/` are served as build assets. `utils/forecast.ts` holds the destinations, mode SNR values (SSB 38, CW 24, FT8 13 dB in 1 Hz), noise choices and the solar input: one solar flux reading a day is kept in `localStorage` (`forecast-sfi`, 30 days), averaged and converted to a sunspot number with ITU-R P.371's relation (not the daily sunspot count, which is on a different scale and jumps about). Both ends are isotropic; sporadic E is not modelled.
+
+`voacap/engine.test.ts` holds the engine to original VOACAP output (`tests/fixtures/voacap/`): reliability, SNR and MUF days on a 2,400 km isotropic run, MUF and MUF days out to 17,000 km. Signal levels on paths over 7,000 km have no isotropic reference and are unverified. The odd-looking branches in the engine copy the original; change them only with a reference that shows they are wrong.
