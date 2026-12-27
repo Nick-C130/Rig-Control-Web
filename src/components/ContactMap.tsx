@@ -2,6 +2,8 @@ import React, { useMemo } from "react";
 import { WORLD_LAND_PATH } from "../assets/worldLand";
 import { distanceKm, greatCirclePath, mapX, type LatLon } from "../utils/propagation";
 import { fitView, type PlacedContact } from "../utils/contactMap";
+import { latLonToGrid } from "../utils/parkMap";
+import { lookupCountry, normalizeCallsign } from "../ft8Callsign";
 import { reportStyle } from "../utils/reportStyle";
 
 const PLAIN = "#9ca3af"; // a report that isn't RS(T)
@@ -27,6 +29,15 @@ function ContactMap({ home, contacts, focus }: {
   const km = focus && home ? Math.round(distanceKm(home, focus.at)) : null;
 
   // The path shows the report I sent, the ring at their end the one I received.
+  const country = focus ? lookupCountry(normalizeCallsign(focus.call) ?? "")?.country : undefined;
+  // A position guessed from the callsign is only good for a rough square, so say that it is one.
+  const square = focus && [
+    country,
+    focus.approximate
+      ? `estimated grid ${latLonToGrid(focus.at).slice(0, 4)} (rough, from callsign)`
+      : focus.grid && `grid ${focus.grid}`,
+  ].filter(Boolean).join(" · ");
+
   const contact = (c: PlacedContact, key: string, strong: boolean) => {
     const sent = reportStyle(c.rstSent ?? "");
     const rcvd = reportStyle(c.rstRcvd ?? "");
@@ -64,12 +75,12 @@ function ContactMap({ home, contacts, focus }: {
         )}
       </svg>
       <p className="text-[0.625rem] text-muted" data-testid="map-caption">
-        {!home
-          ? "Set your grid to draw paths."
-          : focus
-            ? `${focus.call}: ${focus.approximate ? "about " : ""}${km} km`
+        {focus && home
+          ? `${focus.call}: ${focus.approximate ? "about " : ""}${km} km${square ? ` · ${square}` : ""}`
+          : !home
+            ? `${focus ? `${focus.call}: ${square}. ` : ""}Set your grid to draw paths.`
             : `${contacts.length} contact${contacts.length === 1 ? "" : "s"} mapped`}
-        {(focus?.approximate || (!focus && contacts.some((c) => c.approximate))) && " · faded = rough position from callsign"}
+        {(focus ? focus.approximate : contacts.some((c) => c.approximate)) && " · faded = rough position from callsign"}
       </p>
       <p className="text-[0.625rem] text-muted">
         Line: report sent. Ring: received. S1 red, S9 green, +40 blue; solid R5 to dots R1.

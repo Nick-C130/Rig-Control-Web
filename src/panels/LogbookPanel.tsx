@@ -18,6 +18,7 @@ import {
   parseParks, potaFiles, utcDay, type PotaFile,
 } from "../../server/adif";
 import VoiceFill, { type Suggestion } from "../components/VoiceFill";
+import SpotDxForm from "../components/SpotDxForm";
 
 export const POTA_UPLOAD_URL = "https://pota.app/#/user/logs";
 
@@ -323,10 +324,11 @@ export default function LogbookPanel({ socket, status, connected }: {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"setup" | "pota" | "parks" | null>(null);
+  const [dialog, setDialog] = useState<"setup" | "pota" | "parks" | "spot-dx" | null>(null);
   const [lookup, setLookup] = useState<{ call: string; name: string; grid: string; workedBefore: boolean; dxcc: string } | null>(null);
   const [spotNote, setSpotNote] = useState("");
   const [entry, setEntry] = useState(0);
+  const [inCallBox, setInCallBox] = useState(false);
   const callRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
 
@@ -695,6 +697,8 @@ export default function LogbookPanel({ socket, status, connected }: {
                   autoComplete="off"
                   spellCheck={false}
                   value={draft.call}
+                  onFocus={() => setInCallBox(true)}
+                  onBlur={() => setInCallBox(false)}
                   onChange={(e) => {
                     setDraft({ ...draft, call: e.target.value });
                     setError("");
@@ -747,6 +751,8 @@ export default function LogbookPanel({ socket, status, connected }: {
                 call={draft.call}
                 known={qsos.map((q) => q.call)}
                 entry={entry}
+                inCallBox={inCallBox}
+                myCall={state.station.stationCallsign}
                 onSuggest={suggest}
               />
             )}
@@ -793,6 +799,9 @@ export default function LogbookPanel({ socket, status, connected }: {
             </button>
             <button type="button" className={button} onClick={() => void spotMe()} title="Copy your frequency and mode, and open pota.app">
               Spot me
+            </button>
+            <button type="button" className={button} onClick={() => setDialog("spot-dx")} data-testid="log-spot-dx" title="Post a spot to the DX cluster">
+              Spot DX
             </button>
             <span
               data-testid="log-sync"
@@ -874,6 +883,13 @@ export default function LogbookPanel({ socket, status, connected }: {
         <Dialog title="Parks" onClose={() => setDialog(null)}>
           <ParksDialog socket={socket} request={request} canConfigure={canConfigure}
             place={park || myGrid} inputClass={input} buttonClass={button} />
+        </Dialog>
+      )}
+      {dialog === "spot-dx" && (
+        <Dialog title="Spot DX" onClose={() => setDialog(null)}>
+          <SpotDxForm socket={socket} call={call} freqMhz={freqText}
+            comment={[logMode, parseParks(draft.theirPark)[0] ?? ""].filter(Boolean).join(" ")}
+            inputClass={input} buttonClass={button} />
         </Dialog>
       )}
       {dialog === "setup" && state && (
