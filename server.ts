@@ -17,6 +17,7 @@ import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwText, stopCwTick, regist
 import { registerScanHandlers } from "./server/scan.ts";
 import { registerPresetHandlers } from "./server/presets.ts";
 import { registerVoiceKeyerHandlers, stopVoiceKeyer } from "./server/voiceKeyer.ts";
+import { registerRxClipHandlers } from "./server/rxClips.ts";
 import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
 import { registerAutodetectHandlers } from "./server/autodetect.ts";
@@ -306,6 +307,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     registerAudioHandlers(socket, ctx, clientId);
     registerCwHandlers(socket, ctx);
     registerVoiceKeyerHandlers(socket, ctx);
+    registerRxClipHandlers(socket, ctx, dataDir);
     registerVideoHandlers(socket, ctx);
     registerSerialHandlers(socket);
     registerAutodetectHandlers(socket, ctx);

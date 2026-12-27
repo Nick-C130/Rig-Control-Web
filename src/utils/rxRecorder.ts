@@ -3,6 +3,11 @@ export const RX_SAMPLE_RATE = 48000;
 /** 48 kHz 16-bit mono is about 5.8 MB a minute, so a forgotten recording saves itself. */
 export const MAX_RX_SECONDS = 30 * 60;
 
+/** Audio from before Rec is pressed, so the start of an over is not missed. */
+export const PRE_ROLL_SECONDS = 2;
+/** A longer silence than this between packets means the old audio no longer leads up to now. */
+const GAP_MS = 500;
+
 export interface RxRecording { recording: boolean; seconds: number }
 
 const IDLE: RxRecording = { recording: false, seconds: 0 };
@@ -10,6 +15,12 @@ const listeners = new Set<() => void>();
 let state = IDLE;
 let chunks: Int16Array[] = [];
 let samples = 0;
+let recent: Int16Array[] = [];
+let recentAt = 0;
+
+function dropStale(): void {
+  if (Date.now() - recentAt > GAP_MS) recent = [];
+}
 
 function publish(next: RxRecording): void {
   state = next;
@@ -58,16 +69,26 @@ let startedAt = new Date();
 
 export function startRxRecording(): void {
   if (state.recording) return;
-  chunks = [];
-  samples = 0;
-  startedAt = new Date();
-  publish({ recording: true, seconds: 0 });
+  dropStale();
+  chunks = recent;
+  recent = [];
+  samples = chunks.reduce((n, p) => n + p.length, 0);
+  startedAt = new Date(Date.now() - (samples / RX_SAMPLE_RATE) * 1000);
+  publish({ recording: true, seconds: Math.floor(samples / RX_SAMPLE_RATE) });
 }
 
+/** Takes all decoded audio: it is saved while recording, otherwise only the last seconds are kept. */
 export function pushRxAudio(pcm: Float32Array): void {
-  if (!state.recording) return;
   const part = new Int16Array(pcm.length);
   for (let i = 0; i < pcm.length; i++) part[i] = Math.round(Math.max(-1, Math.min(1, pcm[i])) * 32767);
+  if (!state.recording) {
+    dropStale();
+    recentAt = Date.now();
+    recent.push(part);
+    let extra = recent.reduce((n, p) => n + p.length, 0) - PRE_ROLL_SECONDS * RX_SAMPLE_RATE;
+    while (recent.length && recent[0].length <= extra) extra -= recent.shift()!.length;
+    return;
+  }
   chunks.push(part);
   samples += part.length;
   const seconds = Math.floor(samples / RX_SAMPLE_RATE);

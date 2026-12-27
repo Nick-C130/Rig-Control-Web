@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type FormEvent } from "react";
+import { noteLocalTx } from "../utils/rxAutoRecorder";
 import { Socket } from "socket.io-client";
 import { VOICE_MODES, MODES_FALLBACK, DEFAULT_STATUS } from "../constants";
 import type { RigStatus } from "../types";
@@ -299,6 +300,7 @@ export function useRigControl({
     }
     // Socket.io would hold a key-down and send it on reconnect, keying the radio long after the press.
     if (state && socket && socket.connected === false) return;
+    if (state) noteLocalTx();
     skipPollsCount.current = 1;
     setStatus(prev => ({ ...(prev || DEFAULT_STATUS), ptt: state }));
     socket?.emit("set-ptt", state);

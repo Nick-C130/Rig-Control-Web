@@ -6,6 +6,7 @@ import { getNotch, resetNotchForTests } from "../utils/notchFilter";
 import { getNoiseReduction, resetNoiseReductionForTests } from "../utils/noiseReduction";
 import { getVolume } from "../utils/playbackVolume";
 import { getRxRecording, stopRxRecording } from "../utils/rxRecorder";
+import { getAutoRecord } from "../utils/rxAutoRecorder";
 
 afterEach(() => {
   cleanup();
@@ -59,6 +60,16 @@ describe("AudioFeedHeaderActions volume and recording", () => {
     expect(button.textContent).toBe("0:00");
     fireEvent.click(button);
     expect(getRxRecording().recording).toBe(false);
+  });
+
+  it("turns auto-record on and offers the S level", () => {
+    render(<AudioFeedHeaderActions {...joined} />);
+    expect(screen.queryByRole("combobox", { name: "Auto-record S level" })).toBeNull();
+    fireEvent.click(screen.getByTestId("auto-record"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Auto-record S level" }), { target: { value: "0" } });
+    expect(getAutoRecord().settings).toEqual({ enabled: true, level: 0 });
+    fireEvent.click(screen.getByTestId("auto-record"));
+    expect(getAutoRecord().settings.enabled).toBe(false);
   });
 
   it("cannot record until backend audio is playing", () => {
