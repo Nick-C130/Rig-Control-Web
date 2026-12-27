@@ -6,7 +6,7 @@ import { setTransmitting, TX_TAIL_MS } from '../utils/txGate';
 describe('SpectrumAudioPanel redraw rate', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] });
   });
   afterEach(() => {
     vi.useRealTimers();
