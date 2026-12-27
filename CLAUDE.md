@@ -51,6 +51,34 @@ There is no hot-reload for `server.ts` or any module under `server/` — restart
 - e2e runs must never touch a real running instance or radio: they use their own port and `RCW_DATA_DIR`, with `workers: 1`.
 - While working, run only the tests for what you changed. Run the full suite once, before merging.
 
+```bash
+bash scripts/cloud-setup.sh       # once per fresh cloud container (deps + audio; plain `npm ci` fails there); re-run after new dependencies
+npm run test:changed              # unit tests affected by your changes since origin/main
+npm test -- server/scan           # unit tests whose path matches
+npm run e2e -- vfo-panel          # one browser spec, short output, simulated sound card
+npm run e2e                       # the full browser suite (about 6 minutes), before merging
+npm run lint
+```
+
+`npm run e2e` needs no radio or sound card: a Dummy rigctld plays the rig and a PipeWire loopback plays the audio interface. For a bug seen on a real radio, ask Nick for Settings > Diagnostics > Save.
+
+## Where things are
+
+Search here first; don't read `server/rigComm.ts`, `src/App.tsx` or the layouts whole (1,000+ lines each). Unit tests sit next to their file.
+
+| Area | Server (`server/`) | Browser (`src/`) |
+| :- | :- | :- |
+| Rig polling and CAT commands | `rigComm`, `rigctld`, `rigCaps`, `serial`, `ptt` | `hooks/useRigControl`, `useRigctld`; `panels/VfoPanel`, `ModeBwPanel`, `ControlsPanel`, `RfLevelsPanel` |
+| Audio, voice keyer, rear audio | `audio`, `audioAutostart`, `voiceKeyer`, `rearAudio` | `hooks/useAudio`, `useTxMonitor`; `panels/AudioFeedPanel`, `SpectrumAudioPanel` |
+| CW | `cw`, `cwText` | `hooks/useCWKeyer`, `useCwDecoder` |
+| Operating screen (bands, macros, scan, presets) | `bandpicker/`, `scan`, `presets` | `components/operating/`, `hooks/useTxMacros`, `usePresets` |
+| Spots, parks, DX, PSK Reporter | `sotaSpots`, `dxCluster`, `parks`, `pskReporter` | `hooks/usePotaSpots`, `useDxSpots`; `panels/Spot*`; `components/ParkMap`, `ContactMap` |
+| Logbook and callsign entry | `logbook`, `adif`, `wavelog`, `callsignParse`, `voiceFill` | `panels/LogbookPanel`, `hooks/useLogbook`, `components/VoiceFill` |
+| Propagation and solar | `solar` | `utils/voacap/`, `forecast`, `coverage`, `propagation`; `panels/PropagationPanel`, `SolarPanel`, `MufMapPanel` |
+| Spectrum scope | `spectrum`, `iqScope`, `yaesuScope`, `fft` | `panels/SpectrumHamlibPanel`, `hooks/useSpectrum` |
+| Login, settings, diagnostics | `auth`, `settings`, `diagnostics`, `vlog` | `modals/` |
+| Shared state and wiring | `context` (+ `server.ts`) | `App.tsx`, `layouts/CompactLayout`, `PhoneLayout` |
+
 ## Architecture
 
 ### Process Model
