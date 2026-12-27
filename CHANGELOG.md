@@ -1,0 +1,30 @@
+# Changelog
+
+Newest first. The app shows this under **What's new**.
+
+## 27 December 2026
+
+- Headphone or speaker volume slider and a Rec button for receive audio in the Audio Feed.
+- The audio waterfall keeps a fixed 0 to 3 kHz scale and marks each transmission with a red line.
+- Notes and What's new: jot requests and field notes in the app, then copy or download them.
+- Notch filter for steady tones in the received audio, with a Find tone button.
+- Scan the current band section for a signal.
+- 24-hour band forecast in the Propagation panel, working offline.
+- Offline list of Australian parks, with park borders on the map.
+- Say the callsign: the logbook suggests it from your voice, using a model you download once.
+- TX audio to radio level slider in RF Levels.
+- Meters your radio lacks are hidden, and the S meter refreshes faster.
+- "Hear my TX audio" now plays voice clips, has less delay and stays saved.
+- A sent voice macro is always heard on this computer.
+- Voice macros and the mic are recorded without call processing.
+- Picking a Wavelog station location also makes it the active one in Wavelog.
+- Scopes hold while you transmit, and the made-up voltage reading is gone.
+
+## 26 December 2026
+
+- Logbook that works offline, with Wavelog sync and POTA upload files.
+- Operating screen: status bar, band buttons, licence warnings, voice keyer and CW macros.
+- Propagation panel with band conditions and a live PSK Reporter map.
+- Find my G90 and a G90 settings preset, with steadier connection and safer transmit cut-offs.
+- Band picker recording of who hears you during an activation.
+- Lower battery use. The spectrum scope and video now start closed.
