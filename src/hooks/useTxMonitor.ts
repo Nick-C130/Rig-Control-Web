@@ -5,11 +5,22 @@ import { txMonitorGain } from "../utils/txMonitor";
 const ENABLED_KEY = "tx-monitor";
 const VOLUME_KEY = "tx-monitor-volume";
 
+/** A context for hearing yourself: low latency, on the chosen output. */
+function openOutput(outputDevice: string): AudioContext {
+  const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+  if (outputDevice && outputDevice !== "default" && typeof (ctx as any).setSinkId === "function") {
+    (ctx as any).setSinkId(outputDevice).catch((e: unknown) => console.error("Error setting monitor sink ID:", e));
+  }
+  return ctx;
+}
+
 /**
- * "Hear my TX audio": the operator's own mic, and their voice keyer clips, on the local output.
+ * The operator's own transmit audio on the local output: voice keyer clips they send, always, and
+ * their mic when "Hear my TX audio" is on.
  *
  * It has its own AudioContext because the main one uses large buffers to save battery, which is
- * far too slow for hearing yourself. That context runs for as long as the monitor is on: stopping
+ * far too slow for hearing yourself. That context runs for as long as the monitor is on (with it
+ * off, one is opened for each clip): stopping
  * it between overs would reopen the sound device at every PTT, which some headsets do slowly.
  * The setting is saved. It is switched off for the session when an output device disappears or
  * another is chosen: unplugged headphones would put it on the speakers, next to the mic.
@@ -36,7 +47,8 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
   const [clipPlaying, setClipPlaying] = useState(false);
   const [context, setContext] = useState<AudioContext | null>(null);
   const micGainRef = useRef<GainNode | null>(null);
-  const clipRef = useRef<{ source: AudioBufferSourceNode; gain: GainNode } | null>(null);
+  /** `own` is a context opened for this clip alone, because the monitor is off. */
+  const clipRef = useRef<{ source: AudioBufferSourceNode; gain: GainNode; own: AudioContext | null } | null>(null);
   const volumeRef = useRef(txMonitorVolume);
   volumeRef.current = txMonitorVolume;
 
@@ -51,14 +63,12 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
     clip.source.onended = null;
     clip.source.stop();
     clip.gain.disconnect();
+    void clip.own?.close().catch(() => {});
   }, []);
 
   useEffect(() => {
     if (!txMonitor) return;
-    const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
-    if (outputDevice && outputDevice !== "default" && typeof (ctx as any).setSinkId === "function") {
-      (ctx as any).setSinkId(outputDevice).catch((e: unknown) => console.error("Error setting monitor sink ID:", e));
-    }
+    const ctx = openOutput(outputDevice);
     setContext(ctx);
     return () => {
       stopClip();
@@ -89,37 +99,32 @@ export function useTxMonitor({ socket, micStream, micMuted, outputDevice }: {
     if (context) void context.resume().catch(() => {});
   }, [context, micGain, txMonitorVolume]);
 
-  // The server only sends clip audio to a client that asks for it.
   useEffect(() => {
     if (!socket) return;
-    const report = () => socket.emit("voice-keyer:monitor", txMonitor);
-    report();
-    socket.on("settings-data", report);
-    return () => { socket.off("settings-data", report); };
-  }, [socket, txMonitor]);
-
-  useEffect(() => {
-    if (!socket || !context) return;
     const onAir = ({ pcm }: { pcm: ArrayBuffer }) => {
       stopClip();
       const samples = new Int16Array(pcm);
       if (samples.length === 0) return;
-      const buffer = context.createBuffer(1, samples.length, 48000);
+      const own = context ? null : openOutput(outputDevice);
+      const output = context ?? own!;
+      const buffer = output.createBuffer(1, samples.length, 48000);
       const channel = buffer.getChannelData(0);
       for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
-      const source = context.createBufferSource();
+      const source = output.createBufferSource();
       source.buffer = buffer;
-      const gain = context.createGain();
-      gain.gain.value = volumeRef.current;
+      const gain = output.createGain();
+      // With the monitor off its level slider is hidden, so a slider left at zero must not apply.
+      gain.gain.value = own ? 0.5 : volumeRef.current;
       source.connect(gain);
-      gain.connect(context.destination);
+      gain.connect(output.destination);
       source.onended = stopClip;
-      clipRef.current = { source, gain };
+      clipRef.current = { source, gain, own };
+      void output.resume().catch(() => {});
       source.start();
     };
     socket.on("voice-keyer:on-air", onAir);
     return () => { socket.off("voice-keyer:on-air", onAir); };
-  }, [socket, context, stopClip]);
+  }, [socket, context, outputDevice, stopClip]);
 
   useEffect(() => {
     if (!socket) return;

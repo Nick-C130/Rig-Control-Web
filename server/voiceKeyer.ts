@@ -20,9 +20,6 @@ const TAIL_FRAMES = 12;
 /** Frames kept queued ahead of real time. */
 const LEAD_FRAMES = 3;
 
-/** Sockets with "Hear my TX audio" on, which are sent the clips they transmit. */
-const MONITOR_ROOM = "clip-monitor";
-
 type VoiceJob = NonNullable<ServerContext["voiceJob"]>;
 
 const VOICE_RIG_MODES = new Set(["USB", "LSB", "PKTUSB", "PKTLSB", "AM", "AMN", "FM", "FMN", "FM-D", "PKTFM"]);
@@ -184,9 +181,8 @@ async function keyClip(ctx: ServerContext, job: VoiceJob): Promise<string | null
       if (!cancelled()) void stopVoiceKeyer(ctx);
     }, job.frames.length * 20 + DEADLINE_MARGIN_MS);
     ctx.io.emit("rig-status", ctx.lastStatus);
-    if (ctx.io.sockets.adapter.rooms.get(MONITOR_ROOM)?.has(job.socketId)) {
-      ctx.io.to(job.socketId).emit("voice-keyer:on-air", { slot: job.slot, pcm: Buffer.concat(job.frames) });
-    }
+    // Whoever sent the clip hears it on their own computer.
+    ctx.io.to(job.socketId).emit("voice-keyer:on-air", { slot: job.slot, pcm: Buffer.concat(job.frames) });
     return null;
   } catch (err) {
     vlog(`[VOICE] Failed to key: ${err}`);
@@ -201,11 +197,6 @@ export function registerVoiceKeyerHandlers(socket: Socket, ctx: ServerContext): 
   let upload: { slot: number; chunks: Buffer[]; size: number } | null = null;
 
   const sendList = () => socket.emit("voice-keyer:clips", listClips(dir()));
-
-  socket.on("voice-keyer:monitor", (on: unknown) => {
-    if (on === true) socket.join(MONITOR_ROOM);
-    else socket.leave(MONITOR_ROOM);
-  });
 
   socket.on("voice-keyer:list", () => {
     sendList();
