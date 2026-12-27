@@ -7,6 +7,8 @@ export interface WavelogConfig {
   stationProfileId: number | null;
   /** Grid of the chosen station location; Wavelog rejects a QSO whose MY_GRIDSQUARE differs. */
   stationGrid: string;
+  /** Station location picked here that Wavelog has not yet made its active one. */
+  activeStationDue: number | null;
   syncQsos: boolean;
   pushRadio: boolean;
   radioName: string;
@@ -37,6 +39,7 @@ export function defaultWavelogConfig(): WavelogConfig {
     token: "",
     stationProfileId: null,
     stationGrid: "",
+    activeStationDue: null,
     syncQsos: true,
     pushRadio: true,
     radioName: "RigControl Web",
@@ -78,12 +81,13 @@ export async function wavelogRequest<T = any>(
   path: string,
   body?: unknown,
   timeoutMs = TIMEOUT_MS,
+  method = body === undefined ? "GET" : "POST",
 ): Promise<T> {
   if (!config.url || !config.token) throw new WavelogError("Wavelog address and API token are not set", 0, "not_configured");
   let res: Response;
   try {
     res = await fetch(`${config.url}/index.php/api/v2/${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       headers: {
         Authorization: `Bearer ${config.token}`,
         Accept: "application/json",
@@ -111,7 +115,7 @@ export async function wavelogRequest<T = any>(
   return json.data as T;
 }
 
-export const REQUIRED_SCOPES = ["qso:write", "station:read", "radio:write", "lookup:read"];
+export const REQUIRED_SCOPES = ["qso:write", "station:read", "station:write", "radio:write", "lookup:read"];
 
 export async function testConnection(config: Pick<WavelogConfig, "url" | "token">): Promise<{
   stations: WavelogStation[];
@@ -133,6 +137,14 @@ export async function testConnection(config: Pick<WavelogConfig, "url" | "token"
     }));
   }
   return { stations, missingScopes };
+}
+
+/** Makes a station location the one Wavelog itself uses. */
+export async function setActiveStation(
+  config: Pick<WavelogConfig, "url" | "token">,
+  stationProfileId: number,
+): Promise<void> {
+  await wavelogRequest(config, `station/${stationProfileId}`, { set_active: true }, 8_000, "PATCH");
 }
 
 /** Wavelog's own rule for a QSO grid against its station location: one must prefix the other. */
