@@ -12,7 +12,7 @@ import { normalizeWavelogUrl } from "./wavelog.ts";
 let dir: string;
 let server: http.Server;
 let base: string;
-let requests: Array<{ path: string; auth?: string; body: any }>;
+let requests: Array<{ method: string; path: string; auth?: string; body: any }>;
 let respond: (path: string) => { status: number; body: unknown };
 
 beforeEach(async () => {
@@ -23,7 +23,7 @@ beforeEach(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      requests.push({ path: req.url!, auth: req.headers.authorization, body: raw ? JSON.parse(raw) : null });
+      requests.push({ method: req.method!, path: req.url!, auth: req.headers.authorization, body: raw ? JSON.parse(raw) : null });
       const { status, body } = respond(req.url!);
       res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
     });
@@ -166,7 +166,7 @@ describe("logbook", () => {
       id: 7, name: "Blue Mountains", callsign: "vk2abc/p", gridsquare: "QF56EG,QF56EH", pota: "AU-0002", state: "nsw",
     };
     respond = (url) => url.endsWith("/token")
-      ? { status: 200, body: { data: { scopes: ["station:read", "qso:write", "radio:write", "lookup:read"] } } }
+      ? { status: 200, body: { data: { scopes: ["station:read", "station:write", "qso:write", "radio:write", "lookup:read"] } } }
       : url.endsWith("/station")
         ? { status: 200, body: { data: [station] } }
         : { status: 201, body: { data: { imported: 1 } } };
@@ -187,8 +187,46 @@ describe("logbook", () => {
     requests = [];
     await offline("log:add", contact);
     await settle();
-    expect(requests[0].body.station_profile_id).toBe(7);
-    expect(requests[0].body.adif).toContain("<MY_GRIDSQUARE:6>QF56EG");
+    const [upload] = requests.filter((r) => r.path.endsWith("/qso"));
+    expect(upload.body.station_profile_id).toBe(7);
+    expect(upload.body.adif).toContain("<MY_GRIDSQUARE:6>QF56EG");
+  });
+
+  it("makes the picked location Wavelog's active one, retrying until Wavelog is reachable", async () => {
+    const station = { id: 7, name: "Park", callsign: "VK2ABC", gridsquare: "QF56", pota: "", state: "" };
+    const online = (url: string) => url.endsWith("/token")
+      ? { status: 200, body: { data: { scopes: ["station:read"] } } }
+      : { status: 200, body: { data: url.endsWith("/station") ? [station] : station } };
+    respond = online;
+    const { send } = setup();
+    await send("wavelog:set-config", { url: base, token: "wl2_secret" });
+    await settle();
+
+    respond = () => ({ status: 503, body: {} });
+    requests = [];
+    await send("log:select-location", { key: "wavelog:7" });
+    await settle();
+    expect((await send("log:get")).wavelog.stationError).toMatch(/not switched/);
+
+    respond = online;
+    requests = [];
+    const restarted = setup(); // the pick survives a restart
+    await restarted.logbook.activateStation();
+    await restarted.logbook.activateStation();
+    expect(requests).toMatchObject([
+      { method: "PATCH", path: "/index.php/api/v2/station/7", body: { set_active: true } },
+    ]);
+    expect((await restarted.send("log:get")).wavelog.stationError).toBe("");
+  });
+
+  it("switches from the setup list too, and gives up when the token may not", async () => {
+    respond = () => ({ status: 403, body: { error: { code: "insufficient_scope", message: "missing station:write" } } });
+    const { send, logbook } = setup();
+    await configure(send);
+    await settle();
+    await logbook.activateStation(Date.now() + 3_600_000);
+    expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
+    expect((await send("log:get")).wavelog.stationError).toMatch(/missing station:write/);
   });
 
   it("rejects bad input", async () => {

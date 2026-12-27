@@ -168,7 +168,7 @@ function SetupDialog({ state, canConfigure, request, onClose }: {
               <input className={input} value={radioName} onChange={(e) => setRadioName(e.target.value)} />
             </Field>
             <p className="text-faint leading-snug">
-              The token needs these scopes: qso:write, station:read, radio:write and lookup:read. It is stored by the app
+              The token needs these scopes: qso:write, station:read, station:write, radio:write and lookup:read. It is stored by the app
               on this computer.
             </p>
             <button type="button" className={button} disabled={busy} onClick={() => void connect()}>
@@ -746,8 +746,8 @@ export default function LogbookPanel({ socket, status, connected }: {
             )}
           </div>
           {spotNote && <p className="text-[0.625rem] text-muted break-words">{spotNote}</p>}
-          {w?.hasToken && (w.syncError || w.radioError) && (
-            <p className="text-[0.625rem] text-amber-500 break-words">{w.syncError || w.radioError}</p>
+          {w?.hasToken && (w.syncError || w.stationError || w.radioError) && (
+            <p className="text-[0.625rem] text-amber-500 break-words">{w.syncError || w.stationError || w.radioError}</p>
           )}
 
           {showMap && (

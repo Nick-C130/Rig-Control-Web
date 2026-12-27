@@ -12,7 +12,7 @@ import {
 } from "./adif.ts";
 import {
   WavelogError, defaultWavelogConfig, gridsConsistent, lookupCall, normalizeWavelogUrl, pushRadioState,
-  testConnection, uploadQso, wavelogMode, type WavelogConfig,
+  setActiveStation, testConnection, uploadQso, wavelogMode, type WavelogConfig,
 } from "./wavelog.ts";
 
 export type SyncState = "pending" | "synced" | "error";
@@ -202,6 +202,7 @@ const RADIO_HEARTBEAT_MS = 60_000;
 const RADIO_RETRY_MS = 30_000;
 const STATIONS_EVERY_MS = 10 * 60_000;
 const STATIONS_RETRY_MS = 60_000;
+const ACTIVATE_RETRY_MS = 30_000;
 
 export interface Logbook {
   register(socket: Socket): void;
@@ -211,6 +212,8 @@ export interface Logbook {
   syncNow(): Promise<void>;
   /** One pass of the radio-state push; exported for tests. */
   pushRadio(now?: number): Promise<void>;
+  /** Makes the picked station location Wavelog's active one, if still due; exported for tests. */
+  activateStation(now?: number): Promise<void>;
   addQso(input: unknown): { ok: boolean; error?: string; id?: string };
   /** The current station settings. The grid and park change between activations; don't cache them. */
   getStation(): Readonly<StationSettings>;
@@ -224,7 +227,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
   const log = loadLog(logFile);
   const config: WavelogConfig = { ...defaultWavelogConfig(), ...readJson<Partial<WavelogConfig>>(configFile) };
 
-  const status = { syncError: "", radioError: "" };
+  const status = { syncError: "", radioError: "", stationError: "" };
   let syncing: Promise<void> | null = null;
   let resync = false;
   let syncNotBefore = 0;
@@ -235,6 +238,8 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
   let radioNotBefore = 0;
   let day = utcDay();
   let stationsDueAt = 0;
+  let activateBusy = false;
+  let activateNotBefore = 0;
   let timer: NodeJS.Timeout | null = null;
   const stationListeners = new Set<(station: Readonly<StationSettings>) => void>();
 
@@ -292,6 +297,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
         failed: qsos.filter((q) => q.sync === "error").length,
         syncError: status.syncError,
         radioError: status.radioError,
+        stationError: status.stationError,
       },
     };
   };
@@ -336,14 +342,52 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     return undefined;
   };
 
+  const activateStation = async (now = Date.now()): Promise<void> => {
+    const id = config.activeStationDue;
+    if (activateBusy || !id || !configured() || now < activateNotBefore) return;
+    activateBusy = true;
+    let error = "";
+    let done = false;
+    try {
+      await setActiveStation(config, id);
+      done = true;
+    } catch (e: any) {
+      error = `Wavelog station location not switched: ${e?.message ?? e}`;
+      // Wavelog refused this request (no station:write, or no such location); asking again won't help.
+      done = [400, 403, 404].includes(e?.status);
+      if (!done) activateNotBefore = now + Math.max(ACTIVATE_RETRY_MS, (e?.retryAfterSec ?? 0) * 1000);
+    } finally {
+      activateBusy = false;
+    }
+    // Another location may have been picked while this one was being sent.
+    if (config.activeStationDue !== id) return activateStation();
+    if (done) persistConfig({ ...config, activeStationDue: null });
+    if (error !== status.stationError) {
+      status.stationError = error;
+      broadcast();
+    }
+  };
+
+  /** A new pick goes to Wavelog at once, whatever happened to the last one. */
+  const activateNow = () => {
+    activateNotBefore = 0;
+    void activateStation();
+  };
+
   /** Fills callsign, park, state and grid from a location, and uploads to its Wavelog station. */
   const selectLocation = (key: unknown): { ok: boolean; error?: string } => {
     const choice = locationChoices().find((c) => c.key === key);
     if (!choice) return { ok: false, error: "That location no longer exists" };
     const profile = config.stations.find((s) => s.id === choice.stationProfileId);
     if (profile) {
-      const error = persistConfig({ ...config, stationProfileId: profile.id, stationGrid: profile.gridsquare.toUpperCase() });
+      const error = persistConfig({
+        ...config,
+        stationProfileId: profile.id,
+        stationGrid: profile.gridsquare.toUpperCase(),
+        activeStationDue: profile.id,
+      });
       if (error) return { ok: false, error };
+      activateNow();
     }
     return setStation({
       ...log.station,
@@ -559,6 +603,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
       broadcast(); // the activation count restarts at 00:00 UTC
     }
     void pushRadio(now);
+    void activateStation(now);
     if (now >= stationsDueAt) void refreshStations(now);
     if (now - lastSyncAttempt >= SYNC_EVERY_MS && log.qsos.some((q) => !q.deleted && q.sync === "pending")) {
       void syncNow();
@@ -576,10 +621,11 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     // Never send a saved token to a different server.
     else if (input?.clearToken || (config.url && new URL(config.url).host !== (next.url && new URL(next.url).host))) next.token = "";
     // Station ids mean nothing on another server.
-    if (next.url !== config.url) Object.assign(next, { stations: [], stationProfileId: null, stationGrid: "" });
+    if (next.url !== config.url) Object.assign(next, { stations: [], stationProfileId: null, stationGrid: "", activeStationDue: null });
     if (input?.stationProfileId !== undefined) {
       const id = Number(input.stationProfileId);
       next.stationProfileId = Number.isInteger(id) && id > 0 ? id : null;
+      next.activeStationDue = next.stationProfileId;
     }
     if (input?.stationGrid !== undefined) next.stationGrid = text(input.stationGrid, 8).toUpperCase();
     if (input?.syncQsos !== undefined) next.syncQsos = input.syncQsos === true;
@@ -589,12 +635,14 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     if (saveError) return { ok: false, error: saveError };
     status.syncError = "";
     status.radioError = "";
+    status.stationError = "";
     radioSent = "";
     radioNotBefore = 0;
     syncNotBefore = 0;
     broadcast();
     void refreshStations();
     void syncNow();
+    activateNow();
     return { ok: true };
   };
 
@@ -677,6 +725,7 @@ export function createLogbook(ctx: ServerContext, dataDir: string): Logbook {
     addQso,
     syncNow,
     pushRadio,
+    activateStation,
     getStation: () => ({ ...log.station }),
     onStationChange(listener) {
       stationListeners.add(listener);

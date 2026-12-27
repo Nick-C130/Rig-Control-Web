@@ -23,6 +23,7 @@ export interface LogState {
     failed: number;
     syncError: string;
     radioError: string;
+    stationError: string;
   };
 }
 
