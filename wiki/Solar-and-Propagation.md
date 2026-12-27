@@ -105,13 +105,17 @@ The map reloads automatically every **10 minutes**. Click the refresh icon in th
 
 ---
 
-## Next 24 hours (band forecast)
+## Forecast map and next 24 hours
 
-In the **Propagation** panel, open **Next 24 hours**. It shows, for each band from 80 m to 10 m and each of the next 24 hours, how likely a usable signal is from your grid square to the place you pick. It works with no internet.
+In the **Propagation** panel, open **Forecast map and next 24 hours**. It works with no internet.
+
+- **Map**: pick a band. The coloured areas show where your signal is good enough for SSB (red), CW (orange), FT8 (green) or WSPR (blue) on at least half of days. **Map time** moves through the next 24 hours, **+** and **−** zoom.
+- **Graph**: click anywhere on the map to graph the signal from you to there over 24 hours. Gaps mean too weak for any mode. Click the graph to show that hour on the map.
+- **Table**: for each band from 80 m to 10 m and each hour, how likely a usable signal is in the mode you choose.
 
 - **Green**: 60% or more of days this month. **Orange**: 30–60%. **Faint**: 10–30%. Hover a square for the figure.
 - Choose the destination (a preset or a grid square), mode, noise level at your end and your power. The power starts from your logbook setting, or 20 W.
-- **Solar flux** is taken from the solar data the app fetches: it keeps one reading a day and averages the last 30 days. If it has never been online, type the figure in.
+- **Solar flux** is today's figure from the solar data the app fetches. Offline, it is the average of the readings kept from the last 30 days. If it has never been online, type the figure in.
 
-**How far to trust it.** It is a typical chance for the month from the VOACAP model, not today's conditions, and a geomagnetic storm will make it worse (the chart says so when it knows of one). It assumes a dipole-like antenna at both ends; for a weaker antenna, enter less power. Sporadic E is not included, so 10 m and 12 m can open when the chart is blank. The prediction matches the original VOACAP program on a medium-distance test path; on very long paths only the usable-frequency figures have been checked.
+**How far to trust it.** It is the VOACAP model for the month at today's solar flux, not measurements, and a geomagnetic storm will make it worse (the chart says so when it knows of one). It assumes a dipole-like antenna at both ends; for a weaker antenna, enter less power. Sporadic E is not included, so 10 m and 12 m can open when the chart is blank. The prediction matches the original VOACAP program on a medium-distance test path; on very long paths only the usable-frequency figures have been checked.
 

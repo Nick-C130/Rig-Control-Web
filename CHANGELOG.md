@@ -4,6 +4,7 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Forecast map in the Propagation panel: coverage areas for each band and hour, and a click anywhere graphs the signal there over the next 24 hours.
 - Arrow keys tune the radio: left and right by the selected step, up and down by the next bigger one.
 - Saved frequencies (Presets) can carry a note, and are kept through restarts. Saving one now works in the desktop app.
 - The RF Level slider moves in even 5% steps.
