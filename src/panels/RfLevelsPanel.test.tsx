@@ -130,3 +130,14 @@ describe("RfLevelsPanel configurable rows", () => {
     expect((screen.getByTestId("rflevels-ctcss-select") as HTMLSelectElement).value).toBe("0");
   });
 });
+
+describe("RF Level slider", () => {
+  it("moves in whole steps of 5 percent", () => {
+    const p = props({ localRFLevel: 0.498, rfLevelCapabilities: { supported: true, range: { min: 0, max: 1, step: 0.003922 } } });
+    render(<RfLevelsPanel {...p} />);
+    const slider = screen.getByTestId("rflevels-rflevel-slider") as HTMLInputElement;
+    expect([slider.min, slider.max, slider.step, slider.value]).toEqual(["0", "100", "5", "50"]);
+    fireEvent.change(slider, { target: { value: "35" } });
+    expect(p.setLocalRFLevel).toHaveBeenCalledWith(0.35);
+  });
+});

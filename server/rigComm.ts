@@ -352,7 +352,7 @@ export function parseDumpCapsIntoContext(dump: string, ctx: ServerContext): void
     ctx.rigctldSettings.rfLevelSupported = rfSane;
     ctx.rigctldSettings.rfLevelRange = rfSane
       ? rfParsed!
-      : { min: 0, max: 1, step: 0.1 };
+      : { min: 0, max: 1, step: 0.01 };
 
     // Some rigs (e.g. Xiegu G90) list RFPOWER in dump_caps but with a degenerate 0..0/0 range
     // even though get/set RFPOWER genuinely work at runtime — feeding that straight into the
@@ -949,7 +949,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
         if (Number.isFinite(volts)) vdd = volts;
       }
       rfpower = parseFloat(await sendToRig(ctx, "l RFPOWER", true).catch(() => String(rfpower)));
-      rflevel = parseFloat(await sendToRig(ctx, "l RF", true).catch(() => "0"));
+      rflevel = parseFloat(await sendToRig(ctx, "l RF", true).catch(() => String(rflevel)));
       agc = await readAgc(ctx, "6");
       if (ctx.vfoReadable) {
         vfo = normalizeVfoName(await sendToRig(ctx, "v", true).catch(() => vfo));

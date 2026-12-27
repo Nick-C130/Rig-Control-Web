@@ -67,6 +67,10 @@ For radios that support Hamlib's `set_powerstat`/`get_powerstat` (probed once pe
 
 The Controls panel has two tuner buttons: **ATU** switches the tuner on/off (`set-func TUNER`, no transmit) and **Tune** always runs a tune (`G TUNE`, transmits). Neither is verified on a real G90.
 
+## Saved frequencies and arrow tuning
+
+`server/presets.ts` keeps the Presets list, with notes, in `<dataDir>/freq-presets/<CALLSIGN>.json`; `usePresets` carries over a list saved in the browser by older versions. Don't use `window.prompt`: Electron has none. `useArrowTune` tunes on the arrow keys (left/right the selected step, up/down the next one up) unless a text box, slider, list or dialog has them, or the radio is transmitting.
+
 ## Band scan
 
-`server/scan.ts` steps the receive frequency through a range the browser picks (`scanRange` in `src/utils/bandPlan.ts`) and stops on a signal. It never keys the radio. It ends on any client event that keys or retunes (`STOPPING_EVENTS`, caught with `socket.onAny`), on PTT seen from the radio, on a turn of the dial, and when its client disconnects. A new socket event that keys or retunes belongs in `STOPPING_EVENTS`.
+`server/scan.ts` steps the receive frequency through a range the browser picks (`scanRange` in `src/utils/bandPlan.ts`) and stops on a signal. It never keys the radio. It ends on any client event that keys or retunes (`STOPPING_EVENTS`, caught with `socket.onAny`), on PTT seen from the radio, on a turn of the dial, and when its client disconnects. rigctld's read cache (1 s, longer than a step) is set to 0 for the length of a scan, or the dial turn is never seen. A new socket event that keys or retunes belongs in `STOPPING_EVENTS`.

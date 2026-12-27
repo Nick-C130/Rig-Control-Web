@@ -179,7 +179,7 @@ export function scanRange(hz: number, mode: string): ScanRange | null {
   return { from, to, step, label: `${SCAN_USE_LABEL[use]} ${segments[first].from / 1000}-${segments[last].to / 1000} kHz` };
 }
 
-export interface Preset { id: string; label: string; freq: number; mode: string }
+export interface Preset { id: string; label: string; freq: number; mode: string; note?: string }
 
 const preset = (label: string, khz: number, mode: string): Preset => ({ id: `${label}-${khz}`, label, freq: Math.round(khz * 1000), mode });
 
