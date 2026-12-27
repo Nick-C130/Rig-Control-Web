@@ -17,6 +17,7 @@ import {
 import { cn, splitLocalAudioDevices, formatAudioDeviceOption } from "../utils";
 import InputLevelSlider from "../components/InputLevelSlider";
 import NotchFilterSettings from "../components/NotchFilterSettings";
+import NoiseReductionSettings from "../components/NoiseReductionSettings";
 
 export interface AudioSettingsModalProps {
   isOpen: boolean;
@@ -252,6 +253,7 @@ function AudioSettingsModal({
                   />
                   <span className="text-xs text-muted w-8 text-right">{Math.round(inboundVolume * 100)}%</span>
                 </div>
+                <NoiseReductionSettings />
                 <NotchFilterSettings
                   analyserNodeRef={analyserNodeRef}
                   canListen={audioStatus === "playing" && localAudioReady && !inboundMuted}

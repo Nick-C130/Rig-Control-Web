@@ -4,6 +4,7 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Noise reduction for received voice, with a weak to strong slider, running on this computer (NR in the Audio Feed).
 - Say a callsign with no button: tick "Listen while the cursor is in the callsign box" in the logbook.
 - The logbook map shows the country and grid square, marked estimated when guessed from the callsign.
 - Spot DX from the logbook.
