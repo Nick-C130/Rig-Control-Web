@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isAudioSettingsChangeAllowed, isControlAudioActionAllowed, sanitizeAudioSettingsUpdate, PcmFrameAccumulator, buildCaptureOptions, buildPlaybackOptions, handleCaptureClosed, resetCaptureRestartBudget, StatusFlagMonitor, hasInboundListener , applyVolume } from './audio.ts';
+import { isAudioSettingsChangeAllowed, isControlAudioActionAllowed, sanitizeAudioSettingsUpdate, PcmFrameAccumulator, buildCaptureOptions, buildPlaybackOptions, handleCaptureClosed, resetCaptureRestartBudget, StatusFlagMonitor, hasInboundListener , applyVolume, startAudio } from './audio.ts';
+import { createTestContext } from '../tests/helpers/serverContext.ts';
 import { vi } from 'vitest';
 
 describe('isAudioSettingsChangeAllowed', () => {
@@ -272,5 +273,17 @@ describe('transmit audio volume', () => {
     expect(applyVolume(source, 0)).toEqual(pcm(0, 0, 0));
     expect(source).toEqual(pcm(1000, -32768, 32767));
     expect(applyVolume(source)).toBe(source);
+  });
+});
+
+describe('startAudio giving up after a teardown', () => {
+  it('ends on "stopped", not "cooldown", when no device is selected', async () => {
+    const { ctx, emitted } = createTestContext();
+    ctx.isAudioEngineReady = true;
+    ctx.audioInputProcess = { quit: async () => {} };
+    ctx.audioSettings = { ...ctx.audioSettings, inputDevice: '', outputDevice: '' };
+    await startAudio(ctx);
+    expect(ctx.audioStatus).toBe('stopped');
+    expect(JSON.stringify(emitted)).toContain('cooldown');
   });
 });

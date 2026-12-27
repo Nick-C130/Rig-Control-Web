@@ -81,3 +81,5 @@ test('shows the rig frequency', async ({ page, rig: _rig }) => {
 Linux (the bundled `bin/linux/rigctld` is used) and `npx playwright install chromium`. The audio specs also need a running PipeWire and
 WirePlumber session (see `.github/workflows/test.yml` for the exact setup). Without it,
 `audio-panels`, `cw-decode-panel` and `spectrum-iq-panel` cannot run.
+
+In a cloud container, `bash scripts/cloud-setup.sh` once and then `npm run e2e -- <spec>` provides all of this.

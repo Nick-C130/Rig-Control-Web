@@ -20,7 +20,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 // server/audio.ts's behavior to line up correctly — all deliberate,
 // half-duplex-radio-shaped design, not bugs:
 //
-// 1. PTT must be on: startAudio()'s outbound-playback interval only writes
+// 1. PTT must be on for the outbound half: startAudio()'s outbound-playback interval only writes
 //    real jitter-buffer frames (the browser's mic audio) to the backend
 //    OUTPUT device while ctx.lastStatus.ptt is true; otherwise it always
 //    writes silence (don't send mic audio to the radio's TX input while not
@@ -172,9 +172,7 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
     await page.locator('button:has(svg.lucide-x)').first().click();
 
     const joinAudioButton = page.getByTitle('Join the active audio session');
-    if (await joinAudioButton.isVisible().catch(() => false)) {
-      await joinAudioButton.click();
-    }
+    await joinAudioButton.click({ timeout: 2_000 }).catch(() => {});
     await expect(page.getByTitle('Mute Inbound Audio')).toBeEnabled({ timeout: 15_000 });
     await page.getByTitle('Unmute Outbound Audio').click();
 
@@ -194,11 +192,12 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
       });
     }
 
-    const first = await canvasFingerprint();
-    await expect.poll(canvasFingerprint, { timeout: 15_000 }).not.toBe(first);
-
+    // The waterfall is held while transmitting (src/utils/txGate.ts), so unkey before watching it.
     await ptt.click();
     await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
+
+    const first = await canvasFingerprint();
+    await expect.poll(canvasFingerprint, { timeout: 15_000 }).not.toBe(first);
 
     // ctx.audioStatus (server/audio.ts) is shared mutable state across the
     // whole suite (one server process, workers:1). Leaving it "playing"
@@ -258,7 +257,7 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
     await page.locator('button:has(svg.lucide-x)').first().click();
 
     const joinAudioButton = page.getByTitle('Join the active audio session');
-    if (await joinAudioButton.isVisible().catch(() => false)) await joinAudioButton.click();
+    await joinAudioButton.click({ timeout: 2_000 }).catch(() => {});
     await expect(page.getByTitle('Mute Inbound Audio')).toBeEnabled({ timeout: 15_000 });
 
     const runningContexts = () => page.evaluate(
@@ -266,6 +265,9 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
     );
     await expect.poll(runningContexts, { timeout: 10_000 }).toBeGreaterThan(0);
     await page.getByTitle('Unmute Outbound Audio').click();
+    // The waterfall is held while transmitting, so unkey before watching it.
+    await ptt.click();
+    await expect(ptt).not.toHaveClass(/border-red-500/, { timeout: 10_000 });
 
     // Fingerprint of the Audio Waterfall canvas: proves real inbound samples
     // reach the AnalyserNode (a running AudioContext alone doesn't).
@@ -312,7 +314,6 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
 
     await page.getByRole('button', { name: 'Stop Backend Audio', exact: true }).click();
     await page.locator('button:has(svg.lucide-x)').first().click();
-    await ptt.click();
     await disconnectFromDummy(page);
   });
 });

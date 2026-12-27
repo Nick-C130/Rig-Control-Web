@@ -20,6 +20,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:changed": "vitest run --changed origin/main --reporter=dot",
+    "e2e": "bash scripts/e2e.sh",
     "test:coverage": "vitest run --coverage.enabled",
     "test:ui": "vitest --ui",
     "test:fixtures": "vitest run --config vitest.fixtures.config.ts",

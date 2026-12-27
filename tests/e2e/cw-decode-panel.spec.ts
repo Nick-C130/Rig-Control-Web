@@ -129,9 +129,7 @@ test.describe('CwDecodePanel via a PipeWire loopback fed a Morse-timed WAV', () 
     // happened several times over, so the button is usually already gone.
     // See audio-panels.spec.ts's point 6 for the full explanation.
     const joinAudioButton = page.getByTitle('Join the active audio session');
-    if (await joinAudioButton.isVisible().catch(() => false)) {
-      await joinAudioButton.click();
-    }
+    await joinAudioButton.click({ timeout: 2_000 }).catch(() => {});
     await expect(page.getByTitle('Mute Inbound Audio')).toBeEnabled({ timeout: 15_000 });
     await page.getByTitle('Unmute Outbound Audio').click();
 

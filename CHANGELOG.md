@@ -4,6 +4,8 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Fixed: the Start and Stop Backend Audio buttons could stay greyed out if both sound devices were cleared while audio was running.
+
 - A saved frequency can now be marked Temporary: it shows in amber with a clock and is cleared when the app restarts.
 - Forecast map in the Propagation panel: coverage areas for each band and hour, and a click anywhere graphs the signal there over the next 24 hours.
 - Arrow keys tune the radio: left and right by the selected step, up and down by the next bigger one.
