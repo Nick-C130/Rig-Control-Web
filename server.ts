@@ -33,6 +33,7 @@ import { createLogbook } from "./server/logbook.ts";
 import { createParks } from "./server/parks.ts";
 import { createBandPicker } from "./server/bandpicker/recorder.ts";
 import { createVoiceFill } from "./server/voiceFill.ts";
+import { createDxSpot } from "./server/dxSpot.ts";
 import { startUpdateChecks, stopUpdateChecks } from "./server/updateCheck.ts";
 import { registerPskHandlers, releasePskForSocket, closePsk } from "./server/pskReporter.ts";
 import { resolvePort, probePort, saveConfiguredPort } from "./server/serverConfig.ts";
@@ -188,6 +189,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
   logbook.start();
   const bandPicker = createBandPicker(ctx, dataDir, logbook);
   const voiceFill = createVoiceFill(ctx, dataDir);
+  const dxSpot = createDxSpot(ctx);
   const notes = createNotes(ctx, dataDir);
 
   // Initialize auth (loads/generates JWT secret, seeds default ADMIN user)
@@ -316,6 +318,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     logbook.register(socket);
     notes.register(socket);
     voiceFill.register(socket);
+    dxSpot.register(socket);
     parks.register(socket);
     bandPicker.register(socket);
     registerDiagnosticsHandlers(socket, ctx);

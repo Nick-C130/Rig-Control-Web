@@ -7,6 +7,8 @@ export interface PlacedContact {
   at: LatLon;
   /** True when only the callsign says roughly where they are. */
   approximate: boolean;
+  /** The grid square they were placed by, when one is known. */
+  grid?: string;
   /** The report I gave them and the one they gave me, for the map's styling. */
   rstSent?: string;
   rstRcvd?: string;
@@ -44,7 +46,7 @@ export function approximateLocation(call: string): LatLon | null {
 /** A grid if we have one (theirs, or their park's), otherwise a guess from the callsign. */
 export function placeContact(call: string, grid: string): PlacedContact | null {
   const exact = gridToLatLon(grid);
-  if (exact) return { call, at: exact, approximate: false };
+  if (exact) return { call, at: exact, approximate: false, grid: grid.trim().toUpperCase() };
   const guess = approximateLocation(call);
   return guess ? { call, at: guess, approximate: true } : null;
 }
