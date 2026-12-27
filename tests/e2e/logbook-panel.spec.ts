@@ -48,6 +48,13 @@ test('logs a QSO and exports it for POTA', async ({ page, context }) => {
   await expect(page.getByTestId('map-path')).toHaveAttribute('stroke-dasharray', '9 4');
   await expect(page.getByTestId('map-ring')).toHaveAttribute('stroke', 'hsl(240, 85%, 55%)');
   await page.getByTestId('contact-map').screenshot({ path: '/tmp/map.png' });
+
+  // Spot DX shows what would be posted; with no cluster connected it cannot be.
+  await page.getByTestId('log-spot-dx').click();
+  await expect(page.getByTestId('spot-dx-call')).toHaveValue('VK3XYZ');
+  await expect(page.getByTestId('spot-dx-freq')).toHaveValue('14.285');
+  await expect(page.getByTestId('spot-dx-post')).toBeDisabled();
+  await page.keyboard.press('Escape');
   await page.getByTestId('log-call').press('Enter');
 
   await expect(page.getByTestId('log-row')).toHaveCount(1);
