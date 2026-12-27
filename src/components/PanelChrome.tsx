@@ -11,6 +11,8 @@ export interface PanelChromeProps {
   collapsedContent?: React.ReactNode;
   /** Rendered right of title, left of chevron. */
   headerActions?: React.ReactNode;
+  /** Lets headerActions shrink and wrap instead of running over the title in a narrow column. */
+  wrapActions?: boolean;
   /** Replaces the ENTIRE header interior (except chevron). Used by TabbedMeterPanel. */
   customHeaderContent?: React.ReactNode;
   children: React.ReactNode;
@@ -48,6 +50,7 @@ export default function PanelChrome({
   setIsCollapsed,
   collapsedContent,
   headerActions,
+  wrapActions = false,
   customHeaderContent,
   children,
   bodyClassName,
@@ -81,7 +84,7 @@ export default function PanelChrome({
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-2 text-muted flex-1 min-w-0">
+            <div className={cn("flex items-center gap-2 text-muted", wrapActions ? "shrink-0" : "flex-1 min-w-0")}>
               {isCollapsed && collapsedContent ? (
                 collapsedContent
               ) : (
@@ -101,7 +104,7 @@ export default function PanelChrome({
               )}
             </div>
             {headerActions && (
-              <div className="flex items-center gap-2 mx-2 flex-shrink-0">
+              <div className={cn("flex items-center gap-2 mx-2", wrapActions ? "min-w-0" : "flex-shrink-0")}>
                 {headerActions}
               </div>
             )}

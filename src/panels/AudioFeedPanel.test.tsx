@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AudioFeedHeaderActions } from "./AudioFeedPanel";
 import { getNotch, resetNotchForTests } from "../utils/notchFilter";
+import { getNoiseReduction, resetNoiseReductionForTests } from "../utils/noiseReduction";
 import { getVolume } from "../utils/playbackVolume";
 import { getRxRecording, stopRxRecording } from "../utils/rxRecorder";
 
@@ -10,6 +11,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   resetNotchForTests();
+  resetNoiseReductionForTests();
 });
 
 const noop = () => {};
@@ -62,5 +64,22 @@ describe("AudioFeedHeaderActions volume and recording", () => {
   it("cannot record until backend audio is playing", () => {
     render(<AudioFeedHeaderActions {...joined} audioStatus="stopped" />);
     expect((screen.getByTestId("record-rx") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("AudioFeedHeaderActions noise reduction", () => {
+  it("shows the weak to strong slider only while on", () => {
+    render(<AudioFeedHeaderActions {...joined} />);
+    expect(screen.queryByRole("slider", { name: "Noise reduction strength" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Computer noise reduction" }));
+    fireEvent.change(screen.getByRole("slider", { name: "Noise reduction strength" }), { target: { value: "22" } });
+    expect(getNoiseReduction()).toEqual({ enabled: true, cutDb: 22 });
+  });
+
+  it("leaves the slider to Audio Settings on a phone", () => {
+    render(<AudioFeedHeaderActions {...joined} variant="phone" />);
+    fireEvent.click(screen.getByRole("button", { name: "Computer noise reduction" }));
+    expect(getNoiseReduction().enabled).toBe(true);
+    expect(screen.queryByRole("slider", { name: "Noise reduction strength" })).toBeNull();
   });
 });
