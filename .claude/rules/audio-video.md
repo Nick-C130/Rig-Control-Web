@@ -41,6 +41,8 @@ paths:
 
 **TX monitor** ("Hear my TX audio", Audio Settings, `useTxMonitor`): the browser plays its own mic on the local output only while PTT is down, the mic is unmuted and no voice clip is on the air (`src/utils/txMonitor.ts`). It uses its own `latencyHint: 'interactive'` AudioContext (the main one is `'playback'`), left running while the monitor is on (restarting the output at each PTT is slow on some headsets). Voice clips are played into the radio by the server, so a client that turns the monitor on sends `voice-keyer:monitor` and gets `voice-keyer:on-air` with the clip when its own F-key keys. CW macros are not monitored (the radio's sidetone does that). Saved in `localStorage`; switched off for the session when an output device disappears or another is chosen. It is the audio as captured, not the transmitted RF.
 
+**Notch filter** (`src/utils/notchFilter.ts`): a software notch on what this browser plays, two cascaded `notch` biquads between the inbound analyser and gain nodes, rewired out completely while off. Because it is after the analyser, the audio waterfall, the WSJT-X feed and the CW/FT8 decoders hear the unfiltered signal. Toggled by the Notch button in the Audio Feed header; frequency, width and "Find tone" (about 1 s of the analyser's spectrum) are in Audio Settings. Saved in `localStorage` (`local-audio-notch`).
+
 ## Microphone level bar
 
 `MicLevelMeter` (fixed, right edge) polls `useAudio`'s `micLevelRef` (peak dBFS per 20 ms frame, set before the outbound-mute check, null when not capturing, which hides the bar).

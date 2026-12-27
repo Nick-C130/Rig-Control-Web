@@ -6,6 +6,7 @@ import { micLevel } from "../components/MicLevelMeter";
 import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevices } from "../utils";
 import { useTxMonitor } from "./useTxMonitor";
 import { RAW_MIC } from "../utils/voiceRecord";
+import { createNotchRoute, getNotch, subscribeNotch } from "../utils/notchFilter";
 
 let audioVerbose = false;
 let wsjtxAudioVerbose = false;
@@ -64,6 +65,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const playbackNodeRef = useRef<AudioWorkletNode | null>(null);
   const inboundGainRef = useRef<GainNode | null>(null);
   const analyserNodeRef = useRef<AnalyserNode | null>(null);
+  const notchRouteRef = useRef<ReturnType<typeof createNotchRoute> | null>(null);
   const captureNodeRef = useRef<AudioWorkletNode | null>(null);
   const opusDecoderRef = useRef<any>(null);
   const opusEncoderRef = useRef<any>(null);
@@ -117,6 +119,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   useEffect(() => {
     applyInboundMute();
   }, [inboundMuted, applyInboundMute]);
+
+  useEffect(() => subscribeNotch(() => notchRouteRef.current?.update(getNotch())), []);
 
   // Collapse backend engine panel when audio starts playing — skipped once
   // the user has manually re-expanded it (see userExpandedBackendEngineRef),
@@ -454,7 +458,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
           inboundGainRef.current = gainNode;
           applyInboundMute();
           playbackNodeRef.current.connect(analyserNode);
-          analyserNode.connect(gainNode);
+          notchRouteRef.current = createNotchRoute(ctx, analyserNode, gainNode);
+          notchRouteRef.current.update(getNotch());
           gainNode.connect(ctx.destination);
 
           // WSJTX dual output: tap from analyserNode (before gain) so mute/volume

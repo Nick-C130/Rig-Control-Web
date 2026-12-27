@@ -1505,6 +1505,7 @@ export default function App() {
               audioContextRef={audioContextRef}
               sidetoneCtxRef={sidetoneCtxRef}
               inboundGainRef={inboundGainRef}
+              analyserNodeRef={analyserNodeRef}
               audioEngineState={audioEngineState}
               isBackendEngineCollapsed={isBackendEngineCollapsed}
               onToggleBackendEngineCollapsed={toggleBackendEngineCollapsed}
