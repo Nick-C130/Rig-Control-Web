@@ -7,6 +7,12 @@ vi.mock("../utils/forecast", async original => ({
   ...(await original<typeof import("../utils/forecast")>()),
   forecast24h: vi.fn(),
 }));
+// The map has its own tests; here only what it is asked to draw matters.
+vi.mock("./CoverageMap", () => ({
+  default: (p: { band: number; ssn: number | null; onPick: (grid: string) => void }) => (
+    <button onClick={() => p.onPick("PM95AA")}>map band {p.band} ssn {p.ssn === null ? "none" : Math.round(p.ssn)}</button>
+  ),
+}));
 
 const home = { lat: -33.9, lon: 151.2 };
 const now = Date.UTC(2026, 11, 27, 5, 10);
@@ -18,6 +24,7 @@ describe("BandForecast", () => {
     localStorage.clear();
     vi.mocked(forecast24h).mockReset().mockResolvedValue(Array.from({ length: 24 }, (_, i) => ({
       time: now + i * 3_600_000, muf: 14, reliability: FORECAST_BANDS.map(([b]) => (b === "40m" ? 0.8 : 0)),
+      snr: FORECAST_BANDS.map(([b]) => (b === "20m" ? 40 : -20)),
     })));
   });
   afterEach(cleanup);
@@ -43,5 +50,23 @@ describe("BandForecast", () => {
     expect(screen.getByText(/No solar flux yet/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Solar flux"), { target: { value: "140" } });
     expect(await screen.findByTestId("forecast-grid")).toBeTruthy();
+  });
+
+  it("graphs the chosen band to the place clicked on the map", async () => {
+    localStorage.setItem("forecast-sfi", JSON.stringify([{ day: "2026-12-26", sfi: 150 }]));
+    view();
+    open();
+    expect((await screen.findByTestId("signal-readout")).textContent).toContain("good enough for SSB");
+    fireEvent.click(screen.getByRole("button", { name: "40m" }));
+    fireEvent.click(screen.getByText(/map band 1/));
+    expect((await screen.findByTestId("signal-readout")).textContent).toContain("too weak");
+    expect(screen.getByRole("img", { name: "40m to PM95AA" })).toBeTruthy();
+  });
+
+  it("prefers today's solar flux to the stored average", async () => {
+    localStorage.setItem("forecast-sfi", JSON.stringify([{ day: "2026-12-01", sfi: 100 }]));
+    render(<BandForecast home={home} now={now} solarData={{ solarflux: 200, kindex: 2, fetchedAt: now } as never} />);
+    open();
+    expect((await screen.findAllByText(/Solar flux 200, today's/)).length).toBe(1);
   });
 });
