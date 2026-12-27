@@ -30,6 +30,9 @@ export interface OperatingContextValue {
   tune: (hz: number) => void;
   presets: Preset[];
   setPresets: (next: Preset[] | ((prev: Preset[]) => Preset[])) => void;
+  /** A scan stops on a signal at least this strong, in dB relative to S9. */
+  scanLevel: number;
+  setScanLevel: (db: number) => void;
   macros: TxMacros;
 }
 

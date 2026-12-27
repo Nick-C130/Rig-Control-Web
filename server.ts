@@ -14,6 +14,7 @@ import { sendToRig, startPolling, stopPolling, registerRigCommHandlers, releaseP
 import { initAudioEngine, stopAudio, registerAudioHandlers } from "./server/audio.ts";
 import { autoStartAudio } from "./server/audioAutostart.ts";
 import { syncKeyerPort, closeKeyerPort, cwSetKey, stopCwText, stopCwTick, registerCwHandlers } from "./server/cw.ts";
+import { registerScanHandlers } from "./server/scan.ts";
 import { registerVoiceKeyerHandlers, stopVoiceKeyer } from "./server/voiceKeyer.ts";
 import { registerVideoHandlers } from "./server/video.ts";
 import { registerSerialHandlers } from "./server/serial.ts";
@@ -294,6 +295,7 @@ export async function startServer(appPath?: string, userDataPath?: string) {
     socket.emit("debug-flags", debugFlags);
 
     registerRigCommHandlers(socket, ctx);
+    registerScanHandlers(socket, ctx);
     registerRigctldHandlers(socket, ctx);
     registerAudioHandlers(socket, ctx, clientId);
     registerCwHandlers(socket, ctx);

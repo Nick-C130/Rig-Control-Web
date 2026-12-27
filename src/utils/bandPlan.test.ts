@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BANDS, DEFAULT_PRESETS, bandForFreq, powerLimitWatts, classHasBand, privilegeWarnings, supportedMode, type LicenceClass } from "./bandPlan";
+import { BANDS, DEFAULT_PRESETS, bandForFreq, powerLimitWatts, classHasBand, privilegeWarnings, supportedMode, scanRange, type LicenceClass } from "./bandPlan";
 
 const check = (licence: LicenceClass, frequencyHz: number, mode: string, rfPower?: number, radioMaxWatts = 20) =>
   privilegeWarnings({ licence, frequencyHz, mode, bandwidthHz: 2400, rfPower, radioMaxWatts });
@@ -66,5 +66,17 @@ describe("band plan", () => {
   it("falls back to plain sideband on radios without the data modes", () => {
     expect(supportedMode("PKTUSB", ["USB", "LSB"])).toBe("USB");
     expect(supportedMode("PKTUSB", ["USB", "PKTUSB"])).toBe("PKTUSB");
+  });
+});
+
+describe('scanRange', () => {
+  it('covers the section around the frequency, joined across neighbours of the same use', () => {
+    expect(scanRange(14_030_000, 'CW')).toEqual({ from: 14_000_000, to: 14_070_000, step: 300, label: 'CW 14000-14070 kHz' });
+    expect(scanRange(14_200_000, 'USB')).toEqual({ from: 14_112_000, to: 14_348_000, step: 1000, label: 'voice 14112-14350 kHz' });
+  });
+
+  it('stops short of the lower edge on LSB, and is null outside the plan', () => {
+    expect(scanRange(7_150_000, 'LSB')?.from).toBe(7_082_000);
+    expect(scanRange(5_000_000, 'USB')).toBeNull();
   });
 });

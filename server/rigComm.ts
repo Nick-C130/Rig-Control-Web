@@ -915,7 +915,7 @@ async function pollRig(ctx: ServerContext): Promise<void> {
       ));
     }
 
-    const frequency = await sendToRig(ctx, "f", true);
+    let frequency = await sendToRig(ctx, "f", true);
     const modeBw = await sendToRig(ctx, "m", true);
     const [rigMode, readBandwidth] = modeBw.split("\n");
     const mode = toAppMode(ctx, rigMode);
@@ -1020,6 +1020,9 @@ async function pollRig(ctx: ServerContext): Promise<void> {
     // item is enabled again before its fresh read arrives).
     for (const f of Object.keys(funcs)) if (!watched.funcs.has(f)) delete funcs[f];
     for (const l of Object.keys(levels)) if (!watched.levels.has(l)) delete levels[l];
+
+    // A scan may have moved on since this poll read the dial.
+    if (ctx.scan?.hz) frequency = String(ctx.scan.hz);
 
     ctx.lastStatus = {
       frequency,

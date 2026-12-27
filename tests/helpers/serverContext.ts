@@ -30,8 +30,10 @@ export function createServerSocket(id = 'socket-1') {
   const handlers = new Map<string, (...args: any[]) => unknown>();
   const sent: Emitted[] = [];
   const broadcasted: Emitted[] = [];
+  const anyHandlers: ((event: string, ...args: any[]) => void)[] = [];
   const socket = {
     id,
+    onAny: (handler: (event: string, ...args: any[]) => void) => { anyHandlers.push(handler); },
     data: {},
     on: (event: string, handler: (...args: any[]) => unknown) => { handlers.set(event, handler); },
     emit: (event: string, ...args: any[]) => { sent.push({ event, args }); },
@@ -42,6 +44,7 @@ export function createServerSocket(id = 'socket-1') {
     sent,
     broadcasted,
     receive(event: string, ...args: any[]) {
+      for (const any of anyHandlers) any(event, ...args);
       const handler = handlers.get(event);
       if (!handler) throw new Error(`No handler registered for "${event}"`);
       return handler(...args);

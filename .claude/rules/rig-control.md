@@ -66,3 +66,7 @@ For radios that support Hamlib's `set_powerstat`/`get_powerstat` (probed once pe
 - **G90 TX meters** — Hamlib's G90 driver has no `RFPOWER_METER`, and there is no app-side read of it: on a real G90 the CI-V power reply (`15 11`) was identical at 5 W and 20 W, and SWR (`15 12`) read `00 00` while keyed with the radio's screen showing about 1.2. The radio also mixes raw 242 into its S meter replies, which `readSMeter` drops.
 
 The Controls panel has two tuner buttons: **ATU** switches the tuner on/off (`set-func TUNER`, no transmit) and **Tune** always runs a tune (`G TUNE`, transmits). Neither is verified on a real G90.
+
+## Band scan
+
+`server/scan.ts` steps the receive frequency through a range the browser picks (`scanRange` in `src/utils/bandPlan.ts`) and stops on a signal. It never keys the radio. It ends on any client event that keys or retunes (`STOPPING_EVENTS`, caught with `socket.onAny`), on PTT seen from the radio, on a turn of the dial, and when its client disconnects. A new socket event that keys or retunes belongs in `STOPPING_EVENTS`.
