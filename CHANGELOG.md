@@ -4,6 +4,8 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Headphone or speaker volume slider and a Rec button for receive audio in the Audio Feed.
+- The audio waterfall keeps a fixed 0 to 3 kHz scale and marks each transmission with a red line.
 - Notes and What's new: jot requests and field notes in the app, then copy or download them.
 - Notch filter for steady tones in the received audio, with a Find tone button.
 - Scan the current band section for a signal.
