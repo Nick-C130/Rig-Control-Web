@@ -5,6 +5,7 @@ import type { Ft8Decoder } from "../ft8Decoder";
 import { micLevel } from "../components/MicLevelMeter";
 import { shouldAttemptAutoJoin, shouldRecoverAudioPipeline, splitLocalAudioDevices } from "../utils";
 import { useTxMonitor } from "./useTxMonitor";
+import { RAW_MIC } from "../utils/voiceRecord";
 
 let audioVerbose = false;
 let wsjtxAudioVerbose = false;
@@ -160,7 +161,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
     };
     const requestPermissionAndRefresh = async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: RAW_MIC });
         stream.getTracks().forEach(t => t.stop());
       } catch (permErr) {
         console.warn("Microphone permission not yet granted or denied:", permErr);
