@@ -3,13 +3,24 @@ export const RX_SAMPLE_RATE = 48000;
 /** 48 kHz 16-bit mono is about 5.8 MB a minute, so a forgotten recording saves itself. */
 export const MAX_RX_SECONDS = 30 * 60;
 
-export interface RxRecording { recording: boolean; seconds: number }
+/** Kept after Stop is pressed, so the end of an over is not clipped. */
+export const POST_ROLL_SECONDS = 2;
+
+/** `ending`: Stop was pressed and the last seconds are still being taken. */
+export interface RxRecording { recording: boolean; seconds: number; ending?: boolean }
 
 const IDLE: RxRecording = { recording: false, seconds: 0 };
 const listeners = new Set<() => void>();
 let state = IDLE;
 let chunks: Int16Array[] = [];
 let samples = 0;
+let tailLeft = 0;
+let tailTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearTail(): void {
+  tailLeft = 0;
+  clearTimeout(tailTimer);
+}
 
 function publish(next: RxRecording): void {
   state = next;
@@ -60,6 +71,7 @@ export function startRxRecording(): void {
   if (state.recording) return;
   chunks = [];
   samples = 0;
+  clearTail();
   startedAt = new Date();
   publish({ recording: true, seconds: 0 });
 }
@@ -71,15 +83,27 @@ export function pushRxAudio(pcm: Float32Array): void {
   chunks.push(part);
   samples += part.length;
   const seconds = Math.floor(samples / RX_SAMPLE_RATE);
-  if (seconds >= MAX_RX_SECONDS) stopRxRecording();
-  else if (seconds !== state.seconds) publish({ recording: true, seconds });
+  if (tailLeft > 0) tailLeft -= part.length;
+  if (seconds >= MAX_RX_SECONDS || (state.ending && tailLeft <= 0)) stopRxRecording();
+  else if (seconds !== state.seconds) publish({ ...state, seconds });
 }
 
-/** Ends the recording and downloads it. Nothing is saved if no audio arrived. */
+/** The Stop button: saves after POST_ROLL_SECONDS more audio. Pressed again, saves at once. */
+export function finishRxRecording(): void {
+  if (!state.recording) return;
+  if (state.ending) return stopRxRecording();
+  tailLeft = POST_ROLL_SECONDS * RX_SAMPLE_RATE;
+  // In case the audio stops arriving.
+  tailTimer = setTimeout(stopRxRecording, (POST_ROLL_SECONDS + 2) * 1000);
+  publish({ ...state, ending: true });
+}
+
+/** Ends the recording now and downloads it. Nothing is saved if no audio arrived. */
 export function stopRxRecording(): void {
   if (!state.recording) return;
   const parts = chunks;
   chunks = [];
+  clearTail();
   publish(IDLE);
   if (parts.length === 0) return;
   const url = URL.createObjectURL(new Blob([encodeWav(parts, RX_SAMPLE_RATE)], { type: "audio/wav" }));

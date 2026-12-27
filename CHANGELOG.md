@@ -4,6 +4,8 @@ Newest first. The app shows this under **What's new**.
 
 ## 27 December 2026
 
+- Stopping the Rec button now keeps 2 more seconds, so the end of an over is not cut off. Click again to save at once.
+- Auto-record: turn on Auto beside Rec, pick an S level, and receive audio above it is saved as clips on the radio computer (listed in Audio Settings). Your own transmissions are left out.
 - Noise reduction for received voice, with a weak to strong slider, running on this computer (NR in the Audio Feed).
 - Say a callsign with no button: tick "Listen while the cursor is in the callsign box" in the logbook.
 - The logbook map shows the country and grid square, marked estimated when guessed from the callsign.

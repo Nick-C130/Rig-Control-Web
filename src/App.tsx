@@ -26,6 +26,7 @@ import HeaderControls from "./components/HeaderControls";
 import StatusBar, { type RadioState } from "./components/StatusBar";
 import { OperatingContext } from "./components/operating/OperatingContext";
 import { useOperating } from "./components/operating/useOperating";
+import { useAutoRecord } from "./hooks/useAutoRecord";
 import { useStationLog } from "./hooks/useStationLog";
 import { NoticeAction, NoticeDismiss, noticeToneClasses, type NoticeActionSpec, type NoticeTone } from "./components/HeaderNoticeParts";
 import { useAuth, nsKey } from "./hooks/useAuth";
@@ -798,6 +799,13 @@ export default function App() {
 
   const isTransmitting = connected && (status.ptt || cwKeyActive || !!operating.macros.cwSending);
   useLayoutEffect(() => { setTransmitting(isTransmitting); }, [isTransmitting]);
+  useAutoRecord({
+    socket,
+    smeter: status.smeter ?? -54,
+    tx: isTransmitting,
+    localTx: isTuning || cwKeyActive || operating.macros.sending,
+    connected: effectivelyConnected,
+  });
   useArrowTune(
     effectivelyConnected && !isTransmitting && (status.vfo === "VFOA" || status.vfo === "VFOB"),
     vfoStep,

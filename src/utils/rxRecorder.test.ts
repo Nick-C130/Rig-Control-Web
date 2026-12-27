@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getRxRecording, pushRxAudio, recordingFileName, startRxRecording, stopRxRecording, MAX_RX_SECONDS, RX_SAMPLE_RATE } from './rxRecorder';
+import { getRxRecording, pushRxAudio, recordingFileName, finishRxRecording, startRxRecording, stopRxRecording, MAX_RX_SECONDS, RX_SAMPLE_RATE } from './rxRecorder';
 
 describe('receive audio recorder', () => {
   afterEach(() => { stopRxRecording(); vi.restoreAllMocks(); });
@@ -48,4 +48,17 @@ describe('receive audio recorder', () => {
   it('names the file by UTC time', () => {
     expect(recordingFileName(new Date('2026-12-27T08:49:02.123Z'))).toBe('rx-2026-12-27_08-49-02Z.wav');
   });
+
+  it('takes 2 more seconds after Stop, then saves', () => {
+    const saved = captureDownload();
+    startRxRecording();
+    pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
+    finishRxRecording();
+    pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
+    expect(getRxRecording()).toMatchObject({ recording: true, ending: true });
+    pushRxAudio(new Float32Array(RX_SAMPLE_RATE));
+    expect(getRxRecording().recording).toBe(false);
+    expect(saved.blob!.size).toBe(44 + 3 * RX_SAMPLE_RATE * 2);
+  });
+
 });

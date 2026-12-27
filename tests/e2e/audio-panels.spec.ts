@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { test, expect, type Page } from '../fixtures/test.ts';
@@ -6,6 +7,7 @@ import { connectToDummy, disconnectFromDummy } from './connect-helper.ts';
 import { clickMenuItem } from './header-menu.ts';
 import { LOOPBACK_INPUT_NAME, LOOPBACK_OUTPUT_NAME } from '../fixtures/audio-loopback.ts';
 import { DEFAULT_COMPACT_LAYOUT, DEFAULT_PHONE_LAYOUT } from '../../src/hooks/useLayoutConfig.ts';
+import { RCW_TEST_DATA_DIR } from '../../playwright.config.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -216,6 +218,51 @@ test.describe('AudioFeedPanel + SpectrumAudioPanel via a PipeWire loopback', () 
     await page.getByRole('button', { name: 'Stop Backend Audio', exact: true }).click();
     await page.locator('button:has(svg.lucide-x)').first().click();
 
+    await disconnectFromDummy(page);
+  });
+
+  // The Dummy rig reads about -22 dB (between S5 and S6), so S1 triggers at once. The clip must
+  // reach the server's disk as it records, and be listed in Audio Settings.
+  test('auto-record saves a clip on the server while the S meter is above the level', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('local-audio-input', 'default');
+      localStorage.setItem('local-audio-output', 'default');
+    });
+    const folder = path.join(RCW_TEST_DATA_DIR, 'recordings');
+    fs.rmSync(folder, { recursive: true, force: true });
+    const clipBytes = () => fs.existsSync(folder)
+      ? fs.readdirSync(folder).reduce((n, f) => n + fs.statSync(path.join(folder, f)).size, 0) : 0;
+
+    await page.goto('/');
+    await connectToDummy(page, dummy);
+    await page.getByTitle('Audio Settings').click();
+    await selectDeviceByName(page, 'Backend Input (Mic/Line)', LOOPBACK_INPUT_NAME);
+    await selectDeviceByName(page, 'Backend Output (Speakers)', LOOPBACK_OUTPUT_NAME);
+    await ensureBackendEngineExpanded(page);
+    await page.getByRole('button', { name: 'Start Backend Audio', exact: true }).click();
+    await page.locator('button:has(svg.lucide-x)').first().click();
+    const join = page.getByTitle('Join the active audio session');
+    if (await join.isVisible().catch(() => false)) await join.click();
+    await expect(page.getByTitle('Mute Inbound Audio')).toBeEnabled({ timeout: 15_000 });
+    // Muted, so this also shows that an armed recorder still gets the audio.
+    await page.getByTitle('Mute Inbound Audio').click();
+
+    const auto = page.getByTestId('auto-record');
+    await auto.click();
+    await page.getByRole('combobox', { name: 'Auto-record S level' }).selectOption({ label: 'S1' });
+    await expect(auto).toHaveText(/Auto 0:0[3-9]/, { timeout: 20_000 });
+    // 3 s are held back and writes go about a second at a time.
+    await expect.poll(clipBytes, { timeout: 10_000 }).toBeGreaterThan(48000);
+
+    await auto.click();
+    await expect(auto).toHaveText('Auto');
+    await expect(page.getByRole('button', { name: /Not saved/ })).toHaveCount(0);
+    await page.getByTitle('Audio Settings').click();
+    await expect(page.getByText(/^rx-.*\.wav \(0:0/)).toBeVisible();
+
+    await ensureBackendEngineExpanded(page);
+    await page.getByRole('button', { name: 'Stop Backend Audio', exact: true }).click();
+    await page.locator('button:has(svg.lucide-x)').first().click();
     await disconnectFromDummy(page);
   });
 

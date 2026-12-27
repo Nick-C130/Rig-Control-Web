@@ -10,6 +10,7 @@ import { createNotchRoute, getNotch, subscribeNotch } from "../utils/notchFilter
 import { createNoiseReductionRoute, getNoiseReduction, subscribeNoiseReduction } from "../utils/noiseReduction";
 import { getVolume, setVolume, subscribeVolume } from "../utils/playbackVolume";
 import { getRxRecording, pushRxAudio, stopRxRecording, subscribeRxRecording } from "../utils/rxRecorder";
+import { finishAutoClip, getAutoRecord, pushAutoRxAudio, subscribeAutoRecord } from "../utils/rxAutoRecorder";
 
 let audioVerbose = false;
 let wsjtxAudioVerbose = false;
@@ -206,7 +207,8 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   const reportInboundWanted = useCallback(() => {
     const wanted = localAudioReadyRef.current && audioSettingsRef.current.inboundEnabled &&
       (!inboundMutedRef.current || !!cwDecodeEnabledRef.current || !!ft8DecodeEnabledRef.current ||
-        !!waterfallActiveRef.current || !!wsjtxStreamDestRef.current || getRxRecording().recording);
+        !!waterfallActiveRef.current || !!wsjtxStreamDestRef.current || getRxRecording().recording ||
+        getAutoRecord().settings.enabled);
     if (!socketRef.current || wanted === sentInboundWantedRef.current) return;
     sentInboundWantedRef.current = wanted;
     socketRef.current.emit("set-inbound-wanted", wanted);
@@ -215,6 +217,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   useEffect(() => { reportInboundWanted(); });
   // Recording needs the audio even while muted.
   useEffect(() => subscribeRxRecording(reportInboundWanted), [reportInboundWanted]);
+  useEffect(() => subscribeAutoRecord(reportInboundWanted), [reportInboundWanted]);
   // A new sign-in or reconnect starts from "wanted" on the server, so report again.
   useEffect(() => {
     if (!socket) return;
@@ -242,7 +245,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       if (!audioSettingsRef.current.inboundEnabled) { stats.disabled++; return; }
       if (audioStatusRef.current !== "playing") { stats.notPlaying++; return; }
       if (!localAudioReadyRef.current) { stats.notReady++; return; }
-      if (inboundMutedRef.current && !cwDecodeEnabledRef.current && !ft8DecodeEnabledRef.current && !waterfallActiveRef.current && !wsjtxStreamDestRef.current && !getRxRecording().recording) {
+      if (inboundMutedRef.current && !cwDecodeEnabledRef.current && !ft8DecodeEnabledRef.current && !waterfallActiveRef.current && !wsjtxStreamDestRef.current && !getRxRecording().recording && !getAutoRecord().settings.enabled) {
         stats.mutedNoTap++;
         return;
       }
@@ -280,6 +283,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
       setAudioStatus(status);
       if (status === "stopped") {
         stopRxRecording();
+        finishAutoClip();
         if (localAudioReadyRef.current) {
           setAudioWasRestarted(true);
         }
@@ -371,6 +375,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
   // server-"stopped" path.
   const teardownLocalAudio = useCallback(() => {
     stopRxRecording();
+    finishAutoClip();
     stopMicCapture();
     if (opusEncoderRef.current) { try { opusEncoderRef.current.close(); } catch (_) {} opusEncoderRef.current = null; }
     if (opusDecoderRef.current) { try { opusDecoderRef.current.close(); } catch (_) {} opusDecoderRef.current = null; }
@@ -522,7 +527,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
               const needWaterfall = isPlaying && waterfallActiveRef.current;
               const needWsjtx = isPlaying && !!wsjtxStreamDestRef.current;
 
-              const needRecord = isPlaying && getRxRecording().recording;
+              const needRecord = isPlaying && (getRxRecording().recording || getAutoRecord().settings.enabled);
 
               if (!needPcm && !needCw && !needFt8 && !needWaterfall && !needWsjtx && !needRecord) {
                 audioData.close();
@@ -540,6 +545,7 @@ export function useAudio({ socket, cwDecodeEnabledRef, cwDecoderRef, ft8DecodeEn
               }
               if (needRecord) {
                 pushRxAudio(float32Data);
+                pushAutoRxAudio(float32Data);
               }
               if (needCw) {
                 cwDecoderRef.current!.processSamples(float32Data);
