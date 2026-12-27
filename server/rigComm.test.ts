@@ -100,7 +100,7 @@ describe('parseDumpCapsIntoContext', () => {
     // corroborates with a live "l RF" probe before trusting this as the final answer, since the
     // G90 demonstrably supports get_level RF at runtime despite dump_caps staying silent on it.
     expect(ctx.rigctldSettings.rfLevelSupported).toBe(false);
-    expect(ctx.rigctldSettings.rfLevelRange).toEqual({ min: 0, max: 1, step: 0.1 });
+    expect(ctx.rigctldSettings.rfLevelRange).toEqual({ min: 0, max: 1, step: 0.01 });
   });
 
   it('reports RF as unsupported when dump_caps lists RF( with a degenerate 0..0/0 range', () => {
@@ -123,7 +123,7 @@ describe('parseDumpCapsIntoContext', () => {
     parseDumpCapsIntoContext(dump, ctx);
 
     expect(ctx.rigctldSettings.rfLevelSupported).toBe(false);
-    expect(ctx.rigctldSettings.rfLevelRange).toEqual({ min: 0, max: 1, step: 0.1 });
+    expect(ctx.rigctldSettings.rfLevelRange).toEqual({ min: 0, max: 1, step: 0.01 });
     expect(ctx.rigctldSettings.rfPowerRange).toEqual({ min: 0, max: 1, step: 0.01 });
   });
 

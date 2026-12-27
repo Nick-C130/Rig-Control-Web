@@ -62,22 +62,13 @@ test.describe('RfLevelsPanel against a real rigctld Dummy backend', () => {
     await page.goto('/');
     await connectToDummy(page, dummy);
 
-    // Dummy's dump_caps: RF(0.000000..1.000000/0.003922) -> the slider's
-    // min/max/step are bound to that real capability range (RfLevelsPanel.tsx
-    // gates visibility on rfLevelCapabilities.supported, derived from the
-    // rig's actual "Get level:" RF(...) entry, distinct from RIG_FUNC_RF).
-    // Chromium's native <input type="range"> value-sanitization snaps a
-    // programmatically-set value to the nearest step multiple, so — like the
-    // RF Power slider above — this is a tolerance check, not an exact match:
-    // 0.7 snaps to 178 * 0.003922 =~ 0.698116.
+    // Dummy reports RF(0..1/0.003922); the slider shows it as whole percent in steps of 5.
     const slider = page.getByTestId('rflevels-rflevel-slider');
     await expect(slider).toBeEnabled({ timeout: 10_000 });
-    await dragRangeTo(slider, 0.7);
+    await expect(slider).toHaveAttribute('step', '5');
+    await dragRangeTo(slider, 70);
     await page.waitForTimeout(1500);
-    await expect.poll(async () => parseFloat(await slider.inputValue()), { timeout: 10_000 })
-      .toBeGreaterThan(0.69);
-    await expect.poll(async () => parseFloat(await slider.inputValue()))
-      .toBeLessThan(0.71);
+    await expect(slider).toHaveValue('70', { timeout: 10_000 });
 
     await disconnectFromDummy(page);
   });

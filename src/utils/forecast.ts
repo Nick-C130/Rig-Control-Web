@@ -27,6 +27,17 @@ export type ForecastMode = keyof typeof MODES;
 export const NOISE = { rural: ["Quiet (rural)", 150], suburb: ["Suburb", 145] } as const;
 export type ForecastNoise = keyof typeof NOISE;
 
+/** The signal each mode needs, weakest first, with the colour it is drawn in. */
+export const LEVELS = [
+  { id: "wspr", name: "WSPR", snr: 6, color: "#3b82f6" },
+  { id: "ft8", name: "FT8", snr: MODES.ft8[1], color: "#16a34a" },
+  { id: "cw", name: "CW", snr: MODES.cw[1], color: "#f59e0b" },
+  { id: "ssb", name: "SSB", snr: MODES.ssb[1], color: "#dc2626" },
+] as const;
+
+/** The most demanding mode a signal is good enough for. */
+export const levelFor = (snr: number) => [...LEVELS].reverse().find(l => snr >= l.snr) ?? null;
+
 // --- solar activity ---------------------------------------------------------
 
 /** VOACAP's sunspot number for a solar flux, from ITU-R P.371's relation between them. */
@@ -103,9 +114,11 @@ export interface ForecastHour {
   muf: number;
   /** One per FORECAST_BANDS entry: share of days this month with a usable signal. */
   reliability: number[];
+  /** One per FORECAST_BANDS entry: median signal to noise, dB in 1 Hz. */
+  snr: number[];
 }
 
-const radians = (p: LatLon) => ({ lat: (p.lat * Math.PI) / 180, lon: (p.lon * Math.PI) / 180 });
+export const radians = (p: LatLon) => ({ lat: (p.lat * Math.PI) / 180, lon: (p.lon * Math.PI) / 180 });
 
 export async function forecast24h(input: ForecastInput, load = loadMonth): Promise<ForecastHour[]> {
   const hours: ForecastHour[] = [];
@@ -117,7 +130,7 @@ export async function forecast24h(input: ForecastInput, load = loadMonth): Promi
       from: radians(input.from), to: radians(input.to), month, ssn: input.ssn, hour: date.getUTCHours(),
       powerWatts: input.powerWatts, requiredSnr: MODES[input.mode][1], noise: NOISE[input.noise][1],
     }, await load(month), FORECAST_BANDS.map(b => b[1]));
-    hours.push({ time, muf: result.muf, reliability: result.freqs.map(f => f.reliability) });
+    hours.push({ time, muf: result.muf, reliability: result.freqs.map(f => f.reliability), snr: result.freqs.map(f => f.snr) });
   }
   return hours;
 }
