@@ -68,12 +68,13 @@ describe("AudioFeedHeaderActions volume and recording", () => {
 });
 
 describe("AudioFeedHeaderActions noise reduction", () => {
-  it("shows the weak to strong slider only while on", () => {
+  it("shows the weak to strong slider and the method only while on", () => {
     render(<AudioFeedHeaderActions {...joined} />);
     expect(screen.queryByRole("slider", { name: "Noise reduction strength" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Computer noise reduction" }));
     fireEvent.change(screen.getByRole("slider", { name: "Noise reduction strength" }), { target: { value: "22" } });
-    expect(getNoiseReduction()).toEqual({ enabled: true, cutDb: 22 });
+    fireEvent.change(screen.getByRole("combobox", { name: "Noise reduction method" }), { target: { value: "deepfilternet" } });
+    expect(getNoiseReduction()).toEqual({ enabled: true, method: "deepfilternet", cutDb: 22 });
   });
 
   it("leaves the slider to Audio Settings on a phone", () => {

@@ -93,6 +93,8 @@ Turn it **off** if you're sending audio that isn't speech and don't want it proc
 - Only what you hear changes. FT8, CW decoding, WSJT-X, the audio waterfall and recordings all get the original audio.
 - It is made for voice. A tone that stays on for more than about a second is treated as noise and turned down.
 
+**Method.** Beside the slider you can switch between **Standard**, **RNNoise (AI)** and **DeepFilterNet (AI)** while listening. The AI choices are there to be tried on real signals. They come with the app and work offline, but they use more battery and in tests on made-up noise they lost weak words more often. With them the slider sets how much of the original audio stays in. They delay what you hear by about 80 to 90 ms. What you were hearing carries on until the model has loaded. Audio Settings shows how much of the processor it is using, and whether it was ever too slow and left gaps in the sound.
+
 ### Configuring Backend Audio
 
 > The backend audio settings are configured once on the server (the shack computer). They do not need to be changed when connecting from a different device.

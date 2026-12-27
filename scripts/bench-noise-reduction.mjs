@@ -11,17 +11,31 @@ const seconds = Number(process.argv[2]) || 20;
 const pub = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const read = (name) => readFileSync(path.join(pub, name));
 
-const processors = {};
-class Processor { port = { postMessage() {}, onmessage: null }; }
-for (const file of ['audio-processor.js', 'noise-models/processor.js']) {
-  new Function('AudioWorkletProcessor', 'registerProcessor', read(file).toString())(Processor, (name, c) => { processors[name] = c; });
-}
+let Standard;
+class Processor { port = {}; }
+new Function('AudioWorkletProcessor', 'registerProcessor', read('audio-processor.js').toString())(Processor, (name, c) => {
+  if (name === 'noise-reduction-processor') Standard = c;
+});
+const Runner = new Function('self', `${read('noise-models/worker.js')}; return NoiseModelRunner;`)({});
 const wasm = (name) => new WebAssembly.Module(read(`noise-models/${name}`));
+const cutDb = 10;
+/** Each choice returns a function that processes 20 ms of audio. */
+const standard = () => {
+  const node = new Standard({ processorOptions: { cutDb } });
+  const out = [[new Float32Array(128)]];
+  let rest = 0;
+  // The app feeds it 128 samples at a time, so keep that and carry over the odd half block.
+  return (audio) => { for (rest += audio.length; rest >= 128; rest -= 128) node.process([[audio.subarray(0, 128)]], out); };
+};
+const model = (options) => {
+  const runner = new Runner({ cutDb, ...options }, () => {});
+  return (audio) => runner.process(audio);
+};
 const choices = [
-  ['Standard', 'noise-reduction-processor', () => ({})],
-  ['RNNoise', 'noise-model-processor', () => ({ method: 'rnnoise', module: wasm('rnnoise.wasm') })],
-  ['DeepFilterNet3', 'noise-model-processor', () => ({
-    method: 'deepfilternet', module: wasm('deepfilternet3.wasm'), model: new Uint8Array(read('noise-models/deepfilternet3-model.tar.gz')),
+  ['Standard', standard],
+  ['RNNoise', () => model({ method: 'rnnoise', module: wasm('rnnoise.wasm') })],
+  ['DeepFilterNet3', () => model({
+    method: 'deepfilternet', module: wasm('deepfilternet3.wasm'), model: new Uint8Array(read('noise-models/deepfilternet3-model.bin')),
   })],
 ];
 
@@ -43,26 +57,26 @@ const input = Float32Array.from({ length: seconds * RATE }, (_, i) => {
 });
 
 console.log(`${os.cpus()[0].model.trim()}, ${os.cpus().length} threads, ${os.platform()} ${os.arch()}, Node ${process.version}`);
-console.log(`${seconds} s of audio. One audio block is 2.67 ms long.`);
-for (const [name, processor, options] of choices) {
+console.log(`${seconds} s of audio in 20 ms pieces.`);
+for (const [name, create] of choices) {
   const setup = performance.now();
-  const node = new processors[processor]({ processorOptions: { cutDb: 10, ...options() } });
+  const step = create();
   const setupMs = performance.now() - setup;
-  const out = [[new Float32Array(128)]];
   const run = () => {
-    const slow = [];
-    const started = performance.now();
-    for (let i = 0; i + 128 <= input.length; i += 128) {
-      const t = performance.now();
-      node.process([[input.subarray(i, i + 128)]], out);
-      slow.push(performance.now() - t);
+    const pieces = [];
+    for (let i = 0; i + 960 <= input.length; i += 960) {
+      const audio = input.slice(i, i + 960);
+      const started = performance.now();
+      step(audio);
+      pieces.push(performance.now() - started);
     }
-    return { ms: performance.now() - started, blocks: slow.sort((a, b) => b - a) };
+    return pieces.sort((a, b) => b - a);
   };
   run(); // warm up
-  const { ms, blocks } = run();
+  const pieces = run();
+  const total = pieces.reduce((sum, ms) => sum + ms, 0);
   console.log(
-    `${name.padEnd(15)} ${((100 * ms) / (seconds * 1000)).toFixed(1).padStart(5)}% of one core` +
-    `   slowest block ${blocks[0].toFixed(2)} ms, 1 in 1000 above ${blocks[Math.floor(blocks.length / 1000)].toFixed(2)} ms   start-up ${setupMs.toFixed(0)} ms`,
+    `${name.padEnd(15)} ${((100 * total) / (pieces.length * 20)).toFixed(1).padStart(5)}% of one core` +
+    `   slowest piece ${pieces[0].toFixed(1)} ms, 1 in 100 above ${pieces[Math.floor(pieces.length / 100)].toFixed(1)} ms   start-up ${setupMs.toFixed(0)} ms`,
   );
 }
