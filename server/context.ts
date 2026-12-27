@@ -120,6 +120,8 @@ export interface ServerContext {
     pttKeyVersion?: number;
   };
   audioSettings: {
+    /** Level of the audio this app plays to the radio, 0..1. Absent means full. */
+    outputVolume?: number;
     inputDevice: string;
     outputDevice: string;
     inboundEnabled: boolean;

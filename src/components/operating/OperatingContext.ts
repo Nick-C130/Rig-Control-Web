@@ -20,9 +20,6 @@ export interface OperatingContextValue {
   licence: LicenceClass;
   setLicence: (licence: LicenceClass) => void;
   radioMaxWatts: number;
-  powerSetting: number;
-  setPowerSetting: (fraction: number) => void;
-  powerRange: { min: number; max: number };
   setRadioMaxWatts: (watts: number) => void;
   /** The most the power slider may be set to: the radio's maximum, or the licence limit if lower. */
   powerLimitWatts: number;

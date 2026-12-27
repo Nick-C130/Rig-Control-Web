@@ -41,3 +41,4 @@ Per-message deflate compression (`perMessageDeflate: false`) is explicitly disab
 - `dx-spots-backlog` — Buffered DX-cluster spots (`DxSpot[]`) replayed to a newly-connecting socket; `dx-spot` — one new parsed spot pushed live; `dx-cluster-status` — `{ connected: boolean, error: string | null }`
 - `rig-extra-capabilities` — `{ funcs: string[], levels: Record<name, {min,max,step}>, ctcssTones: number[] }` (tenths of Hz), sent on capability probe and to late joiners; drives the configurable Controls/RF Levels items
 - `debug-flags` — Mirrors server `--debug-*` flags as a `DebugFlags` object to browser clients
+- Transmit audio level: `get-output-volume` / `set-output-volume` (0..1, software gain in `server/audio.ts`, no engine restart), answered by `output-volume`

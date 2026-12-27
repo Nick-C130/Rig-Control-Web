@@ -3,6 +3,7 @@ import { cn } from "../utils";
 import type { NbCapabilities, NrCapabilities, RfPowerCapabilities, RfLevelCapabilities, RigExtraCapabilities, RigStatus, CapabilityRange } from "../types";
 import { visibleLevels, formatLevelValue, formatCtcss, type LevelDef, type VisibilityOverrides } from "../utils/controlsRegistry";
 import { OperatingContext } from "../components/operating/OperatingContext";
+import OutputVolumeSlider from "../components/OutputVolumeSlider";
 
 // Slider for a configurable level or RIT/XIT offset (#134). Owns its drag state and the same 1 s
 // commit debounce the built-in sliders use, so adding levels doesn't grow useRigControl.
@@ -150,6 +151,11 @@ export default function RfLevelsPanel({
             className={cn(`w-full accent-emerald-500 ${sliderH} bg-app rounded-lg appearance-none cursor-pointer`, !connected && "opacity-50 cursor-not-allowed")}
           />
         </div>}
+
+      {/* The app's own transmit audio level, next to the power it feeds. */}
+      <div className={isPhone ? "space-y-1.5" : "mt-3"}>
+        <OutputVolumeSlider socket={operating?.socket ?? null} sliderClass={sliderH} />
+      </div>
 
       {/* RF Level — only shown when the rig's dump_caps actually lists RF as a level (distinct from RF as an on/off func) */}
       {rfLevelCapabilities.supported && showBuiltin("rflevel") && (
