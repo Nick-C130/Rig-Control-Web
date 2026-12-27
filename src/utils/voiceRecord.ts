@@ -17,8 +17,11 @@ export function toInt16(samples: Float32Array): Int16Array {
 export interface Recorder { stop: () => Promise<Int16Array> }
 
 export async function startRecording(deviceId: string | null, onLimit: () => void): Promise<Recorder> {
+  // Call-style processing is on unless refused. With receive audio playing on the same computer,
+  // echo cancellation and noise suppression can wipe out most of what was said.
+  const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: deviceId && deviceId !== "default" ? { deviceId: { exact: deviceId } } : true,
+    audio: deviceId && deviceId !== "default" ? { ...raw, deviceId: { exact: deviceId } } : raw,
   });
   const media = new MediaRecorder(stream);
   const parts: Blob[] = [];
